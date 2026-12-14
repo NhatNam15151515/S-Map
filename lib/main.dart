@@ -52,6 +52,8 @@ void main() async {
   SearchScreen.defaultLocationService = appLocationService;
   MapDisplayCubit.defaultCompassService = CompassService.instance;
   MapDisplayCubit.defaultMapStyleService = MapStyleService.instance;
+  MapDisplayCubit.defaultRegionDownloadService =
+      RegionDownloadServiceImpl.instance;
   MapDisplayCubit.defaultDarkModeResolver = () {
     return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
         Brightness.dark;

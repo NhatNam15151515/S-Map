@@ -8,6 +8,7 @@ import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/log/log.dart';
 import 'package:s_map/commons/mixin/mixin.dart';
 import 'package:s_map/commons/utils/utils.dart';
+import 'package:s_map/commons/widgets/widgets.dart';
 import 'package:s_map/interfaces/interfaces.dart';
 import 'package:s_map/models/models.dart';
 import 'package:s_map/screens/main/home/widgets/widgets.dart';
@@ -286,6 +287,7 @@ class HomeInteractiveMapLayerState extends State<HomeInteractiveMapLayer>
 
   void _onMapLongClick(Point<double> point, LatLng latLng) {
     if (widget.isRouteDrawingActive || _hasActiveRouteOrNavigation) return;
+    if (!OfflineMapRequiredDialog.ensureReady(context)) return;
     DLog.info(
         '👆 [Map] Long press detected at: (${latLng.latitude.toStringAsFixed(5)}, ${latLng.longitude.toStringAsFixed(5)})');
     hideSearchResultMarkers();

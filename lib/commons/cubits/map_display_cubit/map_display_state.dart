@@ -50,6 +50,7 @@ class MapDisplayState extends Equatable {
   final double? compassHeading;
   final MapCameraAction? cameraAction;
   final PoiModel? selectedPoi;
+  final bool hasOfflineMapData;
 
   const MapDisplayState({
     required this.status,
@@ -66,6 +67,7 @@ class MapDisplayState extends Equatable {
     this.compassHeading,
     this.cameraAction,
     this.selectedPoi,
+    this.hasOfflineMapData = true,
   });
 
   MapDisplayState copyWith({
@@ -86,6 +88,7 @@ class MapDisplayState extends Equatable {
     bool clearCameraAction = false,
     PoiModel? selectedPoi,
     bool clearSelectedPoi = false,
+    bool? hasOfflineMapData,
   }) {
     return MapDisplayState(
       status: status ?? this.status,
@@ -105,6 +108,7 @@ class MapDisplayState extends Equatable {
           clearCameraAction ? null : (cameraAction ?? this.cameraAction),
       selectedPoi:
           clearSelectedPoi ? null : (selectedPoi ?? this.selectedPoi),
+      hasOfflineMapData: hasOfflineMapData ?? this.hasOfflineMapData,
     );
   }
 
@@ -124,6 +128,7 @@ class MapDisplayState extends Equatable {
         compassHeading,
         cameraAction,
         selectedPoi,
+        hasOfflineMapData,
       ];
 }
 
