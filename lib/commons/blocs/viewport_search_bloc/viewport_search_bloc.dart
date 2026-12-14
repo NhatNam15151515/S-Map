@@ -74,6 +74,7 @@ class ViewportSearchBloc
     SearchThisAreaPressed event,
     Emitter<ViewportSearchState> emit,
   ) async {
+    _lastClearedAt = DateTime.now();
     await _executeViewportQuery(
       emit: emit,
       bounds: event.bounds,
@@ -89,6 +90,7 @@ class ViewportSearchBloc
     Emitter<ViewportSearchState> emit,
   ) async {
     _currentCategory = event.category;
+    _lastClearedAt = DateTime.now();
 
     if (event.bounds != null) {
       await _executeViewportQuery(
@@ -98,6 +100,8 @@ class ViewportSearchBloc
         query: null,
         limit: 50,
       );
+    } else {
+      _queryGeneration++;
     }
   }
 
@@ -105,6 +109,7 @@ class ViewportSearchBloc
     ProgressiveAreaSearch event,
     Emitter<ViewportSearchState> emit,
   ) async {
+    _lastClearedAt = DateTime.now();
     final gen = ++_queryGeneration;
     final category = _normalizeCategory(event.category);
     final query =

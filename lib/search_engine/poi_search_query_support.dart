@@ -95,7 +95,7 @@ class PoiSearchQuerySupport {
   }
 
   String sanitizeFtsQuery(String query) =>
-      query.replaceAll(RegExp(r'''[*"'-\:()^~{}\[\]\\]'''), ' ').trim();
+      query.replaceAll(RegExp(r'''[*"':()^~{}\[\]\\-]'''), ' ').trim();
 
   List<String> categoryKeywords(String category) {
     final lower = category.toLowerCase().trim();
