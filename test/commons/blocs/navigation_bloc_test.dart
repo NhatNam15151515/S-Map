@@ -1029,7 +1029,7 @@ void main() {
       expect(mockLocationService.requestNotificationPermissionCount, equals(1));
       expect(mockLocationService.lastEnableBackground, isTrue);
       expect(mockLocationService.lastIntervalDuration,
-          equals(const Duration(milliseconds: 500)));
+          equals(const Duration(seconds: 1)));
       expect(mockLocationService.lastEnableWakeLock, isTrue);
       expect(mockLocationService.lastNotificationTitle, isNotNull);
       expect(mockLocationService.lastNotificationText, isNotNull);
@@ -1088,6 +1088,52 @@ void main() {
         emits(predicate<NavigationState>((s) => s.promptBatteryOptimizationOem == null)),
       );
       expect(mockLocationService.requestIgnoreBatteryCount, equals(0));
+    });
+
+    test('Zero-Velocity Clamp holds position and heading when stationary drift < 4m', () async {
+      bloc.add(const StartNavigation(
+        initialRoute: sampleInitialRoute,
+        origin: origin,
+        destination: destination,
+        destinationName: 'Nhà hát Thành phố',
+      ));
+      await expectLater(
+        bloc.stream,
+        emits(predicate<NavigationState>((s) => s.status == NavigationStatus.navigating)),
+      );
+
+      final t0 = DateTime(2026, 1, 1, 9, 0, 0);
+      // Fix 1: đứng tại Bến Thành, heading 90°
+      bloc.add(LocationUpdated(
+        latitude: 10.7725,
+        longitude: 106.6980,
+        speed: 0.0,
+        heading: 90.0,
+        accuracy: 5.0,
+        timestamp: t0,
+      ));
+      await expectLater(
+        bloc.stream,
+        emits(predicate<NavigationState>(
+            (s) => s.currentLat == 10.7725 && s.currentHeading == 90.0)),
+      );
+
+      // Fix 2: dừng đèn đỏ (speed = 0.4 m/s < 1.5 m/s) và GPS rung nhẹ ~2m, heading nhảy 210°
+      bloc.add(LocationUpdated(
+        latitude: 10.772515,
+        longitude: 106.69801,
+        speed: 0.4,
+        heading: 210.0,
+        accuracy: 5.0,
+        timestamp: t0.add(const Duration(seconds: 1)),
+      ));
+      await expectLater(
+        bloc.stream,
+        emits(predicate<NavigationState>((s) =>
+            s.currentLat == 10.7725 &&
+            s.currentLon == 106.6980 &&
+            s.currentHeading == 90.0)),
+      );
     });
 
     test('User arrival triggers auto-save of TripRecordModel with hasArrived=true', () async {
