@@ -231,8 +231,12 @@ void main() {
                 children: [
                   Positioned(
                     left: 10,
-                    top: 148,
-                    child: DevGpsSimulatorOverlay(displayCubit: displayCubit),
+                    right: 10,
+                    bottom: 172,
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: DevGpsSimulatorOverlay(displayCubit: displayCubit),
+                    ),
                   ),
                 ],
               ),
@@ -245,7 +249,7 @@ void main() {
         await tester.tap(find.text('DEV GPS'));
         await tester.pumpAndSettle();
 
-        expect(find.text('DEV GPS SIM'), findsOneWidget);
+        expect(find.textContaining('DEV GPS SIM'), findsOneWidget);
         expect(find.text('Tâm map'), findsOneWidget);
         expect(find.text('Đầu tuyến'), findsOneWidget);
         expect(find.text('Lỗi 0 km/h'), findsOneWidget);
