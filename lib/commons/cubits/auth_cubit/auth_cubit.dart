@@ -324,4 +324,10 @@ class AuthCubit extends Cubit<AuthState> {
       DLog.error('Lỗi đăng xuất: $e');
     }
   }
+
+  @override
+  Future<void> close() {
+    faceIdAcceptStream.dispose();
+    return super.close();
+  }
 }

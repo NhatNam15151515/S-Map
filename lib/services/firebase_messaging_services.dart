@@ -13,6 +13,8 @@ class FirebaseMessagingService implements IFirebaseMessagingService {
       FirebaseMessagingService._();
 
   FirebaseMessaging? _messaging;
+  StreamSubscription<RemoteMessage>? _onMessageSub;
+  StreamSubscription<RemoteMessage>? _onMessageOpenedAppSub;
 
   /// Optional delegate to display loading overlay when handling notification tap
   static Future<void> Function(Future<void> action)? loadingOverlayHandler;
@@ -42,7 +44,9 @@ class FirebaseMessagingService implements IFirebaseMessagingService {
       // 4. on Message Listen
       if (settings.authorizationStatus ==
           AuthorizationStatus.authorized) {
-        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        await _onMessageSub?.cancel();
+        _onMessageSub =
+            FirebaseMessaging.onMessage.listen((RemoteMessage message) {
           DLog.info('**onMessage** Called ${message.data}');
           comingNotificationListener.value = message.data;
         });
@@ -52,7 +56,8 @@ class FirebaseMessagingService implements IFirebaseMessagingService {
             _firebaseMessagingBackgroundHandler);
 
         //6. On message open app
-        FirebaseMessaging.onMessageOpenedApp
+        await _onMessageOpenedAppSub?.cancel();
+        _onMessageOpenedAppSub = FirebaseMessaging.onMessageOpenedApp
             .listen((RemoteMessage message) async {
           DLog.info(
               '**onMessageOpenedApp** Called ${message.data.runtimeType}');

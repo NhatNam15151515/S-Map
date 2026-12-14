@@ -188,15 +188,20 @@ class Routes extends NavigatorObserver {
 
   void applyWithAuthState(AuthCubit authCubit) {
     _authSubscription?.cancel();
+    AuthStateType? lastNavigatedType;
 
     void handleState(AuthState event) async {
       await routeMounted.future;
       final currentState = authCubit.state;
       if (currentState.type != event.type) return;
+      // Chỉ điều hướng khi trạng thái Auth thực sự thay đổi loại (tránh đá user
+      // về HomeScreen khi profile được cập nhật nền lúc đang ở Settings/Navigation).
+      if (lastNavigatedType == currentState.type) return;
 
       final ctx = rootNavigatorKey.currentContext;
       if (ctx == null || !ctx.mounted) return;
 
+      lastNavigatedType = currentState.type;
       switch (currentState.type) {
         case AuthStateType.unAuthenticated:
           ctx.go(AppRoutes.login);
@@ -262,29 +267,35 @@ class Routes extends NavigatorObserver {
     } catch (e) {
       debugPrint(e.toString());
     }
-    overlay.remove();
+    if (overlay.mounted) {
+      overlay.remove();
+    }
   }
 
   Future<void> showMaintenanceAppDialog() async {
     final res = RemoteConfigService().maintenance;
     if (!res) return;
 
-    final Completer removeUpdateOverlayCompleter = Completer();
+    final Completer<void> removeUpdateOverlayCompleter = Completer<void>();
     OverlayEntry overlayEntry = OverlayEntry(builder: (context) {
       return MaintenancePopup(
         removeUpdateOverlayCompleter: removeUpdateOverlayCompleter,
       );
     });
-    _appOverlayState?.insert(overlayEntry);
+    final overlayState = _appOverlayState;
+    if (overlayState == null) return;
+    overlayState.insert(overlayEntry);
     await removeUpdateOverlayCompleter.future;
-    overlayEntry.remove();
+    if (overlayEntry.mounted) {
+      overlayEntry.remove();
+    }
   }
 
   Future<void> showUpdateAppDialog() async {
     final res = await RemoteConfigService().mustUpdate();
     if (!res) return;
 
-    final Completer removeUpdateOverlayCompleter = Completer();
+    final Completer<void> removeUpdateOverlayCompleter = Completer<void>();
     OverlayEntry overlayEntry = OverlayEntry(builder: (context) {
       return UpdatePopup(
         onCancel: () {
@@ -309,8 +320,12 @@ class Routes extends NavigatorObserver {
         },
       );
     });
-    _appOverlayState?.insert(overlayEntry);
+    final overlayState = _appOverlayState;
+    if (overlayState == null) return;
+    overlayState.insert(overlayEntry);
     await removeUpdateOverlayCompleter.future;
-    overlayEntry.remove();
+    if (overlayEntry.mounted) {
+      overlayEntry.remove();
+    }
   }
 }
