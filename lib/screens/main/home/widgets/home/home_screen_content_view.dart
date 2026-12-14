@@ -170,6 +170,7 @@ class HomeScreenContentView extends StatelessWidget {
                     top: topPadding + 148,
                     child: DevGpsSimulatorOverlay(
                       displayCubit: displayCubit,
+                      mapLayerKey: mapLayerKey,
                     ),
                   ),
               ],
