@@ -46,7 +46,12 @@ class SettingsScreen extends StatelessWidget with AppMixin {
                   icon: Icons.download_for_offline_outlined,
                   title: tr(LocaleKeys.offline_maps_title),
                   subtitle: tr(LocaleKeys.offline_maps_subtitle),
-                  onTap: () => context.push(AppRoutes.offlineRegions),
+                  onTap: () {
+                    final displayCubit = context.read<MapDisplayCubit>();
+                    context.push(AppRoutes.offlineRegions).then((_) {
+                      displayCubit.refreshOfflineMapAvailability();
+                    });
+                  },
                 ),
                 const SettingsDivider(),
                 SettingsItemTile(

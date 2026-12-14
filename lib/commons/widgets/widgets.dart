@@ -28,3 +28,4 @@ export 'search_results_bottom_sheet.dart';
 export 'download_progress_view.dart';
 export 'app_setting_tile.dart';
 export 'app_info_dialog.dart';
+export 'offline_map_required_dialog.dart';

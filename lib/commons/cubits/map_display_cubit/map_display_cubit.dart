@@ -13,6 +13,7 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
   final ILocationService _locationService;
   final ICompassService _compassService;
   final IMapStyleService _mapStyleService;
+  final IRegionDownloadService? _regionDownloadService;
 
   StreamSubscription<double?>? _compassSubscription;
   StreamSubscription<void>? _mapStyleSubscription;
@@ -27,12 +28,14 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
   static ILocationService? defaultLocationService;
   static ICompassService? defaultCompassService;
   static IMapStyleService? defaultMapStyleService;
+  static IRegionDownloadService? defaultRegionDownloadService;
   static bool Function()? defaultDarkModeResolver;
 
   MapDisplayCubit({
     ILocationService? locationService,
     ICompassService? compassService,
     IMapStyleService? mapStyleService,
+    IRegionDownloadService? regionDownloadService,
     bool? isDarkMode,
   })  : _locationService = locationService ??
             defaultLocationService ??
@@ -43,6 +46,8 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
         _mapStyleService = mapStyleService ??
             defaultMapStyleService ??
             const NoOpMapStyleService(),
+        _regionDownloadService =
+            regionDownloadService ?? defaultRegionDownloadService,
         super(MapDisplayState(
           status: MapDisplayStatus.initial,
           isNightMode: isDarkMode ?? defaultDarkModeResolver?.call() ?? false,
@@ -67,7 +72,28 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
           clearCameraAction: true,
         ));
       }
+      unawaited(refreshOfflineMapAvailability());
     });
+    if (_regionDownloadService != null) {
+      unawaited(refreshOfflineMapAvailability());
+    }
+  }
+
+  /// Kiểm tra máy đã tải ít nhất 1 vùng bản đồ offline chưa (điều kiện để tìm kiếm/chỉ đường).
+  Future<bool> refreshOfflineMapAvailability() async {
+    final service = _regionDownloadService;
+    if (service == null) return state.hasOfflineMapData;
+    try {
+      final downloaded = await service.getDownloadedRegions();
+      final hasData = downloaded.isNotEmpty;
+      if (state.hasOfflineMapData != hasData) {
+        emit(state.copyWith(hasOfflineMapData: hasData));
+      }
+      return hasData;
+    } catch (e) {
+      DLog.warning('⚠️ [MapDisplayCubit] Không kiểm tra được dữ liệu bản đồ offline: $e');
+      return state.hasOfflineMapData;
+    }
   }
 
 

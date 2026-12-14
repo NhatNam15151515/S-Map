@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:s_map/commons/widgets/widgets.dart';
 import 'package:s_map/models/models.dart';
 import 'package:s_map/screens/main/home/widgets/widgets.dart';
 
@@ -79,12 +80,18 @@ class HomeExplorationOverlay extends StatelessWidget {
           onCloseSearchResults: searchCoordinator.handleCloseSearchResults,
           onCloseRoutePreview: routeActions.clearRoutePreview,
           onClosePoiCard: onClosePoiCard,
-          onDirections: () => routeActions.handleDirections(selectedMarkerPoi),
+          onDirections: () {
+            if (!OfflineMapRequiredDialog.ensureReady(context)) return;
+            routeActions.handleDirections(selectedMarkerPoi);
+          },
           onCustomRoute: selectedMarkerPoi != null
-              ? () => routeActions.handleOpenCustomRouteDrawing(
+              ? () {
+                  if (!OfflineMapRequiredDialog.ensureReady(context)) return;
+                  routeActions.handleOpenCustomRouteDrawing(
                     context,
                     poi: selectedMarkerPoi,
-                  )
+                  );
+                }
               : null,
         ),
       ],

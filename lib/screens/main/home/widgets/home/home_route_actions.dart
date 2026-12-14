@@ -6,6 +6,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:s_map/commons/blocs/blocs.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/log/log.dart';
+import 'package:s_map/commons/widgets/widgets.dart';
 import 'package:s_map/generated/locale_keys.g.dart';
 import 'package:s_map/models/models.dart';
 import 'package:s_map/routers/app_routes.dart';
@@ -64,6 +65,12 @@ class HomeRouteActions {
     LatLng? destination,
     String? destinationName,
   }) {
+    if (!displayCubit.state.hasOfflineMapData) {
+      if (context != null) {
+        OfflineMapRequiredDialog.show(context);
+      }
+      return;
+    }
     final mapState = displayCubit.state;
     final myPos = mapState.hasRealLocation
         ? mapState.currentPosition
@@ -101,6 +108,7 @@ class HomeRouteActions {
 
   /// Nạp điểm đến mới vào lộ trình và mở chế độ vẽ route.
   void handleAddDestination(BuildContext context, PoiModel poi) {
+    if (!OfflineMapRequiredDialog.ensureReady(context)) return;
     if (onAppendDestination != null) {
       onAppendDestination!(poi);
       return;

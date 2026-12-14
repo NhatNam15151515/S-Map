@@ -37,6 +37,7 @@ class HomeHeaderSearchBar extends StatelessWidget {
   });
 
   void _navigateToSearch(BuildContext context, {String? initialQuery}) {
+    if (!OfflineMapRequiredDialog.ensureReady(context)) return;
     onSearchOpened?.call();
     final mapState = context.read<MapDisplayCubit>().state;
     final routeState = context.read<RoutePreviewCubit>().state;
@@ -84,6 +85,7 @@ class HomeHeaderSearchBar extends StatelessWidget {
             onPoiSelected: onPoiSelected,
             onTap: () => _navigateToSearch(context),
             onVoicePressed: () async {
+              if (!OfflineMapRequiredDialog.ensureReady(context)) return;
               final query = await showVoiceSearchBottomSheet(context);
               if (query != null && query.isNotEmpty && context.mounted) {
                 _navigateToSearch(context, initialQuery: query);
@@ -98,7 +100,12 @@ class HomeHeaderSearchBar extends StatelessWidget {
             builder: (context, exploreState) {
               return MapCategoryChips(
                 selectedCategory: exploreState.selectedCategory,
-                onCategorySelected: onCategorySelected,
+                onCategorySelected: (category) {
+                  if (!OfflineMapRequiredDialog.ensureReady(context)) {
+                    return;
+                  }
+                  onCategorySelected(category);
+                },
               );
             },
           ),
