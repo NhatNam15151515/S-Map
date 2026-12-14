@@ -75,9 +75,10 @@ class NavigationTopPanel extends StatelessWidget {
           bannerType,
         );
 
-        // Sử dụng màu primary (sMapTeal) của app thay vì statsSuccess
-        final panelColor = colorScheme.primary;
-        final onPanelColor = colorScheme.onPrimary;
+        // Chuẩn Google Maps Turn-by-Turn: nền xanh lá đậm #137333, sub-panel #0D5A28
+        const panelColor = AppColors.navManeuverBg;
+        const subPanelColor = AppColors.navManeuverSubBg;
+        const onPanelColor = AppColors.white;
 
         return Positioned(
           top: (topPadding ?? MediaQuery.paddingOf(context).top) + 8,
@@ -106,7 +107,7 @@ class NavigationTopPanel extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox(
+                      const SizedBox(
                         width: 14,
                         height: 14,
                         child: CircularProgressIndicator(
@@ -130,10 +131,10 @@ class NavigationTopPanel extends StatelessWidget {
               Container(
                 decoration: BoxDecoration(
                   color: panelColor,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(18),
                   boxShadow: [
                     BoxShadow(
-                      color: colorScheme.shadow.withValues(alpha: 0.2),
+                      color: colorScheme.shadow.withValues(alpha: 0.24),
                       blurRadius: 16,
                       offset: const Offset(0, 6),
                     ),
@@ -200,14 +201,14 @@ class NavigationTopPanel extends StatelessWidget {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: panelColor.withValues(alpha: 0.85),
+                          color: subPanelColor,
                           borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(14),
+                            bottom: Radius.circular(18),
                           ),
                           // Đường kẻ phân cách nhẹ
                           border: Border(
                             top: BorderSide(
-                              color: onPanelColor.withValues(alpha: 0.2),
+                              color: onPanelColor.withValues(alpha: 0.16),
                               width: 0.5,
                             ),
                           ),

@@ -22,7 +22,7 @@ class MapCategoryChips extends StatelessWidget {
       id: CategoryConstants.food,
       titleKey: LocaleKeys.category_food,
       icon: Icons.restaurant_rounded,
-      color: AppColors.googleRed
+      color: AppColors.sunOrange
     ),
     (
       id: CategoryConstants.coffee,
@@ -34,13 +34,13 @@ class MapCategoryChips extends StatelessWidget {
       id: CategoryConstants.hotel,
       titleKey: LocaleKeys.category_hotel,
       icon: Icons.hotel_rounded,
-      color: AppColors.googleBlue
+      color: AppColors.darkStatsPink
     ),
     (
       id: CategoryConstants.gas,
       titleKey: LocaleKeys.category_gas,
       icon: Icons.local_gas_station_rounded,
-      color: AppColors.googleYellow
+      color: AppColors.googleBlue
     ),
     (
       id: CategoryConstants.atm,
@@ -52,7 +52,7 @@ class MapCategoryChips extends StatelessWidget {
       id: CategoryConstants.hospital,
       titleKey: LocaleKeys.category_hospital,
       icon: Icons.local_hospital_rounded,
-      color: AppColors.sMapTeal
+      color: AppColors.googleRed
     ),
   ];
 
@@ -88,14 +88,14 @@ class MapCategoryChips extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? colorScheme.primary.withAlpha(35)
+                        ? colorScheme.primaryContainer
                         : colorScheme.surface,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: isSelected
                           ? colorScheme.primary
-                          : colorScheme.outline.withAlpha(50),
-                      width: isSelected ? 1.2 : 0.8,
+                          : colorScheme.outline.withAlpha(45),
+                      width: isSelected ? 1.2 : 0.6,
                     ),
                     boxShadow: [
                       BoxShadow(

@@ -153,6 +153,9 @@ class AppColors {
 
   // Google Maps Theme Colors
   static const googleBlue = Color(0xFF1A73E8);
+  static const googleBlueDark = Color(0xFF8AB4F8);
+  static const googleBlueContainer = Color(0xFFE8F0FE);
+  static const googleBlueDarkContainer = Color(0xFF1E3A5F);
   static const googleGreen = Color(0xFF34A853);
   static const googleRed = Color(0xFFEA4335);
   static const googleYellow = Color(0xFFFBBC04);
@@ -206,10 +209,12 @@ class AppColors {
   static const routeAlternativeColor = Color(0xFF8AB4F8);
   static const routeDimmedColor = Color(0xFF9AA0A6);
 
-  // Navigation Panel UI Colors
+  // Navigation Panel UI Colors (Chuẩn Google Maps Turn-by-Turn)
   static const navDarkSurface = Color(0xFF202124);
   static const navManeuverBg = Color(0xFF137333);
+  static const navManeuverSubBg = Color(0xFF0D5A28);
   static const navAccentGreen = Color(0xFF1E8E3E);
+  static const navEtaGreenDark = Color(0xFF81C995);
   static const navAlertRed = Color(0xFFD93025);
   static const navCardBorder = Color(0xFF3C4043);
 

@@ -88,11 +88,12 @@ class NavigationBottomPanel extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        // 1. Nút X đóng navigation
+                        // 1. Nút X đóng navigation (nền tròn rõ vùng chạm chuẩn Google Maps)
                         MapCircleIconButton(
                           onTap: onStopNavigation,
                           hasShadow: false,
-                          backgroundColor: Colors.transparent,
+                          backgroundColor: colorScheme.surfaceContainerHighest
+                              .withValues(alpha: 0.7),
                           child: Icon(
                             Icons.close_rounded,
                             color: colorScheme.onSurface,
@@ -102,16 +103,20 @@ class NavigationBottomPanel extends StatelessWidget {
 
                         const SizedBox(width: 12),
 
-                        // 2. Thông tin ETA — giữa
+                        // 2. Thông tin ETA — giữa (màu xanh lá Google Maps)
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Thời gian còn lại (lớn, nổi bật)
+                              // Thời gian còn lại (lớn, xanh lá nổi bật)
                               Text(
                                 remainingDurationStr,
-                                style: colorScheme.onSurface.textTheme
+                                style: (colorScheme.brightness ==
+                                            Brightness.dark
+                                        ? AppColors.navEtaGreenDark
+                                        : AppColors.navManeuverBg)
+                                    .textTheme
                                     .boldStyle
                                     .copyWith(
                                   fontSize: 22,
@@ -135,14 +140,14 @@ class NavigationBottomPanel extends StatelessWidget {
 
                         const SizedBox(width: 12),
 
-                        // 3. Nút recenter (diamond icon xanh)
+                        // 3. Nút recenter (chuẩn Google Maps)
                         MapCircleIconButton(
                           onTap: onRecenter ?? () {},
                           hasShadow: false,
                           backgroundColor:
                               colorScheme.primary.withValues(alpha: 0.12),
                           child: Icon(
-                            Icons.diamond_rounded,
+                            Icons.my_location_rounded,
                             color: colorScheme.primary,
                             size: 22,
                           ),
