@@ -30,6 +30,7 @@ class SettingsScreen extends StatelessWidget with AppMixin {
     final isDarkMode = appCubit.state.isDarkMode;
     final themeMode = appCubit.state.themeMode;
     final currentLocale = appCubit.state.supportedLocale;
+    final speedAlertVoiceEnabled = appCubit.state.speedAlertVoiceEnabled;
 
     return Scaffold(
       appBar: TitleBackAppBar(title: tr(LocaleKeys.settings)),
@@ -75,6 +76,22 @@ class SettingsScreen extends StatelessWidget with AppMixin {
                       ? tr(LocaleKeys.vietnamese)
                       : tr(LocaleKeys.english),
                   onTap: () => LanguageDialog.show(context, currentLocale),
+                ),
+                const SettingsDivider(),
+                SettingsItemTile(
+                  icon: Icons.speed_rounded,
+                  title: 'Cảnh báo tốc độ (Giọng nói)',
+                  subtitle: 'Nhắc trước 5–20m & cảnh báo khi vượt 4–5 km/h',
+                  onTap: () => context
+                      .read<AppCubit>()
+                      .toggleSpeedAlertVoice(!speedAlertVoiceEnabled),
+                  trailing: Switch(
+                    value: speedAlertVoiceEnabled,
+                    onChanged: (value) {
+                      context.read<AppCubit>().toggleSpeedAlertVoice(value);
+                    },
+                    activeTrackColor: context.colorScheme.primary,
+                  ),
                 ),
                 const SettingsDivider(),
                 SettingsItemTile(

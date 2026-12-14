@@ -35,9 +35,9 @@ class RoutingConstants {
   static const String errInvalidCoordinates = 'Invalid coordinates provided';
   static const String errPlatformChannel = 'Platform channel communication error';
 
-  // Polyline & Route Display Constants
-  static const double routeCasingLineWidth = 7.0;
-  static const double routeMainLineWidth = 5.0;
+  // Polyline & Route Display Constants (Google Maps road-width proportions)
+  static const double routeCasingLineWidth = 13.5;
+  static const double routeMainLineWidth = 9.5;
   static const double routeCasingOpacity = 0.85;
   static const double routeMainOpacity = 1.0;
   static const String routeLineJoin = 'round';
@@ -76,7 +76,7 @@ class RoutingConstants {
   static const double metersPerKm = 1000.0;
   static const double msPerHour = 3600000.0;
 
-  static const double routeDimmedLineWidth = 4.0;
+  static const double routeDimmedLineWidth = 8.0;
   static const double routeDimmedOpacity = 0.55;
 
   // Active Trip Persistence Constants

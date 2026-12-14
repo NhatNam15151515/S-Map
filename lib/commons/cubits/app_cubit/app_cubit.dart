@@ -41,6 +41,21 @@ class AppCubit extends Cubit<AppState> with WidgetsBindingObserver {
     AppStyle.setResolver(
       (context) => BlocProvider.of<AppCubit>(context).state.appStyle,
     );
+    _loadSpeedAlertPreference();
+  }
+
+  Future<void> _loadSpeedAlertPreference() async {
+    try {
+      final enabled = await _sharedPreferences.getSpeedAlertVoiceEnabled();
+      if (!isClosed && enabled != state.speedAlertVoiceEnabled) {
+        emit(state.copyWith(speedAlertVoiceEnabled: enabled));
+      }
+    } catch (_) {}
+  }
+
+  void toggleSpeedAlertVoice(bool enabled) {
+    emit(state.copyWith(speedAlertVoiceEnabled: enabled));
+    _sharedPreferences.saveSpeedAlertVoiceEnabled(enabled);
   }
 
   @override
