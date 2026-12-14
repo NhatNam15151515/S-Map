@@ -100,11 +100,31 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     updateMapTheme(isDarkMode: !state.isNightMode);
   }
 
+  Timer? _styleLoadFallbackTimer;
+
   void onMapCreated() {
+    _styleLoadFallbackTimer?.cancel();
     emit(state.copyWith(status: MapDisplayStatus.loading));
+    // Fallback chống treo CircularProgressIndicator vĩnh viễn khi máy offline
+    // ở Dark Mode (remote style URL không tải được nên onStyleLoaded không fire).
+    _styleLoadFallbackTimer = Timer(const Duration(seconds: 5), () {
+      if (isClosed || state.status != MapDisplayStatus.loading) return;
+      final fallbackStyle = _mapStyleService.getStyleJson(isDarkMode: false);
+      if (fallbackStyle.isNotEmpty && fallbackStyle != state.styleString) {
+        emit(state.copyWith(
+          styleString: fallbackStyle,
+          status: MapDisplayStatus.ready,
+          clearCameraAction: true,
+        ));
+      } else {
+        emit(state.copyWith(status: MapDisplayStatus.ready));
+      }
+    });
   }
 
   Future<void> onStyleLoaded() async {
+    _styleLoadFallbackTimer?.cancel();
+    _styleLoadFallbackTimer = null;
     final shouldLocate = !_hasLoadedStyle;
     _hasLoadedStyle = true;
     emit(state.copyWith(status: MapDisplayStatus.ready));
@@ -480,6 +500,8 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
 
   @override
   Future<void> close() {
+    _styleLoadFallbackTimer?.cancel();
+    _styleLoadFallbackTimer = null;
     _mapStyleSubscription?.cancel();
     _mapStyleSubscription = null;
     _stopCompassListening();
