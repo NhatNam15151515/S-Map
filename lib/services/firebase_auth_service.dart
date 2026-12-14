@@ -79,7 +79,20 @@ class FirebaseAuthService implements IFirebaseAuthService {
             idToken: googleAuth.idToken,
           );
 
-          final fb.UserCredential userCredential = await _auth!.signInWithCredential(credential);
+          fb.UserCredential userCredential;
+          final currentFbUser = _auth!.currentUser;
+          if (currentFbUser != null && currentFbUser.isAnonymous) {
+            try {
+              // Giữ nguyên UID và dữ liệu cloud của phiên ẩn danh khi nâng cấp lên Google
+              userCredential =
+                  await currentFbUser.linkWithCredential(credential);
+            } catch (_) {
+              // Fallback nếu Google account đã gắn với một tài khoản Firebase khác
+              userCredential = await _auth!.signInWithCredential(credential);
+            }
+          } else {
+            userCredential = await _auth!.signInWithCredential(credential);
+          }
           final fb.User? firebaseUser = userCredential.user;
 
           if (firebaseUser != null) {

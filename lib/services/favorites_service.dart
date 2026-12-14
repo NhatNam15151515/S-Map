@@ -72,7 +72,7 @@ class FavoritesServiceImpl implements IFavoritesService {
       await fireStoreService.savePlace(userId, {
         ...poi.toMap(),
         'poiKey': _getCloudPoiKey(poi),
-      });
+      }).timeout(const Duration(seconds: 3));
       return true;
     } catch (e) {
       DLog.warning('⚠️ Không thể đồng bộ favorite lên Firestore: $e');
@@ -115,7 +115,9 @@ class FavoritesServiceImpl implements IFavoritesService {
       }));
 
       try {
-        final cloudRows = await fireStoreService.getSavedPlaces(userId);
+        final cloudRows = await fireStoreService
+            .getSavedPlaces(userId)
+            .timeout(const Duration(seconds: 3));
         final merged = <String, PoiModel>{
           for (final poi in list) _getCloudPoiKey(poi): poi,
         };
@@ -123,9 +125,17 @@ class FavoritesServiceImpl implements IFavoritesService {
           final poi = PoiModel.fromMap(row);
           if (poi.name.isEmpty || (poi.lat == 0 && poi.lon == 0)) continue;
           final cloudKey = _getCloudPoiKey(poi);
+          final previous = merged[cloudKey];
           merged[cloudKey] = poi;
           _cloudSyncedKeys.add(cloudKey);
-          await box.put(_getPoiKey(poi), poi.toMap());
+          // Chỉ ghi lại vào Hive nếu dữ liệu thực sự thay đổi để tránh vòng lặp watchFavorites()
+          if (previous == null ||
+              previous.name != poi.name ||
+              previous.address != poi.address ||
+              previous.lat != poi.lat ||
+              previous.lon != poi.lon) {
+            await box.put(_getPoiKey(poi), poi.toMap());
+          }
         }
         return merged.values.toList();
       } catch (e) {

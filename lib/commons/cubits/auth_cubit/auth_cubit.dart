@@ -8,6 +8,7 @@ import 'package:s_map/interfaces/interfaces.dart';
 import 'package:s_map/models/models.dart';
 import 'package:s_map/repos/repos.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive/hive.dart';
 import 'auth_fallbacks.dart';
 
 class AuthCubit extends Cubit<AuthState> {
@@ -314,7 +315,30 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> onLogout({bool requestLogout = true}) async {
     emit(const AuthState(type: AuthStateType.unAuthenticated));
     await _secureStorage.onLogOutClear();
+    await _clearPersonalHiveBoxes();
     if (requestLogout) await _requestLogout();
+  }
+
+  /// Dọn sạch dữ liệu cá nhân trong Hive khi đăng xuất để tránh rò rỉ dữ liệu
+  /// giữa các tài khoản khác nhau trên cùng thiết bị.
+  Future<void> _clearPersonalHiveBoxes() async {
+    const personalBoxes = [
+      'favorites_box',
+      'custom_routes_box',
+      'trip_history_box',
+      'trip_sync_queue_box',
+      'recent_searches_box',
+      'visited_pois_box',
+    ];
+    for (final boxName in personalBoxes) {
+      try {
+        if (Hive.isBoxOpen(boxName)) {
+          await Hive.box<dynamic>(boxName).clear();
+        }
+      } catch (e) {
+        DLog.warning('Không thể dọn Hive box $boxName khi logout: $e');
+      }
+    }
   }
 
   Future<void> _requestLogout() async {
