@@ -199,194 +199,165 @@ class _DevGpsSimulatorBodyState extends State<_DevGpsSimulatorBody> {
     final cubit = context.read<DevGpsSimulatorCubit>();
 
     return Material(
-      color: colorScheme.surface.withAlpha(245),
-      elevation: 8,
-      borderRadius: BorderRadius.circular(16),
+      color: colorScheme.surface.withAlpha(155),
+      elevation: 4,
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        width: 264,
-        padding: const EdgeInsets.all(10),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: snap.isEnabled
-                ? AppColors.alienated.withAlpha(160)
-                : colorScheme.outlineVariant,
+                ? AppColors.alienated.withAlpha(150)
+                : colorScheme.outlineVariant.withAlpha(140),
           ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Header row
-            Row(
-              children: [
-                Icon(
-                  Icons.bug_report_rounded,
-                  size: 18,
-                  color: snap.isEnabled
-                      ? AppColors.alienated
-                      : colorScheme.primary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'DEV GPS SIM',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (snap.isEnabled)
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      minimumSize: const Size(0, 28),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: cubit.disable,
-                    child: Text(
-                      'Tắt',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: AppColors.heroicRed,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 28,
-                  ),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: cubit.toggleExpanded,
-                ),
-              ],
-            ),
-
-            // Telemetry readout
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withAlpha(140),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '${snap.latitude.toStringAsFixed(5)}, '
-                '${snap.longitude.toStringAsFixed(5)}\n'
-                '${snap.speedKmh.toStringAsFixed(0)} km/h • '
-                '${snap.headingDeg.toStringAsFixed(0)}° • '
-                '±${snap.accuracyMeters.toStringAsFixed(0)}m',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  height: 1.3,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Set start position buttons
-            Row(
-              children: [
-                Expanded(
-                  child: _CompactActionButton(
-                    icon: Icons.my_location_rounded,
-                    label: 'Tâm map',
-                    onTap: () => _setStartFromMapCenter(context),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: _CompactActionButton(
-                    icon: Icons.flag_rounded,
-                    label: 'Đầu tuyến',
-                    onTap: () => _setStartFromRouteOrigin(context),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 6),
-
-            // Auto-drive play/pause
-            _CompactActionButton(
-              icon: snap.isAutoMoving
-                  ? Icons.pause_rounded
-                  : Icons.play_arrow_rounded,
-              label: snap.isAutoMoving
-                  ? 'Tạm dừng chạy'
-                  : 'Tự chạy 1Hz (theo tuyến)',
-              highlighted: snap.isAutoMoving,
-              onTap: () => _toggleAutoMove(context, snap),
-            ),
-
-            // Speed slider
-            Row(
-              children: [
-                Text(
-                  'Tốc độ',
-                  style: theme.textTheme.labelSmall,
-                ),
-                Expanded(
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 3,
-                      thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 6,
-                      ),
-                    ),
-                    child: Slider(
-                      value: snap.speedKmh.clamp(0.0, 60.0),
-                      min: 0,
-                      max: 60,
-                      divisions: 12,
-                      onChanged: cubit.setSpeedKmh,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 34,
-                  child: Text(
-                    '${snap.speedKmh.round()}',
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            // 8-direction manual D-pad for off-route / shortcut / turn tests
+            // Left: compact translucent 8-direction D-pad for thumb driving
             _ManualDrivePad(
+              speedKmh: snap.speedKmh.round(),
               onStep: (bearing) => cubit.stepInDirection(
                 bearing,
                 stepMeters: snap.speedKmh >= 15 ? (snap.speedKmh / 3.6) : 12.0,
               ),
             ),
-
-            const SizedBox(height: 6),
-
-            // Fault injection toggles
-            Row(
-              children: [
-                Expanded(
-                  child: _FaultToggleChip(
-                    label: 'Lỗi 0 km/h',
-                    active: snap.simulateZeroSpeedBug,
-                    onTap: cubit.toggleZeroSpeedBug,
+            const SizedBox(width: 8),
+            // Right: compact horizontal controls
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Row 1: Title + quick close/disable
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.bug_report_rounded,
+                        size: 14,
+                        color: snap.isEnabled
+                            ? AppColors.alienated
+                            : colorScheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          'DEV GPS SIM • ${snap.headingDeg.round()}°',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (snap.isEnabled)
+                        InkWell(
+                          onTap: cubit.disable,
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              'Tắt',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 11,
+                                color: AppColors.heroicRed,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      InkWell(
+                        onTap: cubit.toggleExpanded,
+                        borderRadius: BorderRadius.circular(12),
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(Icons.close_rounded, size: 16),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: _FaultToggleChip(
-                    label: 'Nhiễu 50m',
-                    active: snap.isPoorAccuracy,
-                    onTap: cubit.togglePoorAccuracy,
+                  const SizedBox(height: 4),
+                  // Row 2: Start position & Auto-drive play/pause
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _CompactActionButton(
+                          icon: Icons.my_location_rounded,
+                          label: 'Tâm map',
+                          onTap: () => _setStartFromMapCenter(context),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: _CompactActionButton(
+                          icon: Icons.flag_rounded,
+                          label: 'Đầu tuyến',
+                          onTap: () => _setStartFromRouteOrigin(context),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: _CompactActionButton(
+                          icon: snap.isAutoMoving
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          label: snap.isAutoMoving ? 'Dừng' : 'Chạy',
+                          highlighted: snap.isAutoMoving,
+                          onTap: () => _toggleAutoMove(context, snap),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  // Row 3: Slim speed slider
+                  SizedBox(
+                    height: 24,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2.5,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 5,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 10,
+                        ),
+                      ),
+                      child: Slider(
+                        value: snap.speedKmh.clamp(0.0, 60.0),
+                        min: 0,
+                        max: 60,
+                        divisions: 12,
+                        onChanged: cubit.setSpeedKmh,
+                      ),
+                    ),
+                  ),
+                  // Row 4: Fault injection chips
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _FaultToggleChip(
+                          label: 'Lỗi 0 km/h',
+                          active: snap.simulateZeroSpeedBug,
+                          onTap: cubit.toggleZeroSpeedBug,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: _FaultToggleChip(
+                          label: 'Nhiễu 50m',
+                          active: snap.isPoorAccuracy,
+                          onTap: cubit.togglePoorAccuracy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -424,8 +395,9 @@ class _CompactActionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 15, color: fgColor),
@@ -450,8 +422,12 @@ class _CompactActionButton extends StatelessWidget {
 }
 
 class _ManualDrivePad extends StatelessWidget {
-  const _ManualDrivePad({required this.onStep});
+  const _ManualDrivePad({
+    required this.speedKmh,
+    required this.onStep,
+  });
 
+  final int speedKmh;
   final ValueChanged<double> onStep;
 
   @override
@@ -460,46 +436,46 @@ class _ManualDrivePad extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             _DirBtn(icon: Icons.north_west_rounded, onTap: () => onStep(315)),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             _DirBtn(icon: Icons.north_rounded, onTap: () => onStep(0)),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             _DirBtn(icon: Icons.north_east_rounded, onTap: () => onStep(45)),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             _DirBtn(icon: Icons.west_rounded, onTap: () => onStep(270)),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             SizedBox(
-              width: 38,
-              height: 30,
+              width: 32,
+              height: 28,
               child: Center(
                 child: Text(
-                  'Lái',
+                  '$speedKmh',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontSize: 10,
-                        color: AppColors.sonicSilver,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             _DirBtn(icon: Icons.east_rounded, onTap: () => onStep(90)),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             _DirBtn(icon: Icons.south_west_rounded, onTap: () => onStep(225)),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             _DirBtn(icon: Icons.south_rounded, onTap: () => onStep(180)),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             _DirBtn(icon: Icons.south_east_rounded, onTap: () => onStep(135)),
           ],
         ),
@@ -518,15 +494,15 @@ class _DirBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Material(
-      color: colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(8),
+      color: colorScheme.surfaceContainerHighest.withAlpha(170),
+      borderRadius: BorderRadius.circular(7),
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
         onTap: onTap,
         child: SizedBox(
-          width: 38,
-          height: 30,
-          child: Icon(icon, size: 16, color: colorScheme.onSurface),
+          width: 32,
+          height: 28,
+          child: Icon(icon, size: 15, color: colorScheme.onSurface),
         ),
       ),
     );

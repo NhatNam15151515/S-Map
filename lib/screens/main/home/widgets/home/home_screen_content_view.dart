@@ -167,10 +167,14 @@ class HomeScreenContentView extends StatelessWidget {
                     DevGpsSimulatorCubit.defaultSimulator != null)
                   Positioned(
                     left: 10,
-                    bottom: isNavigating ? 175.0 : controlsBottom,
-                    child: DevGpsSimulatorOverlay(
-                      displayCubit: displayCubit,
-                      mapLayerKey: mapLayerKey,
+                    right: 10,
+                    bottom: isNavigating ? 172.0 : controlsBottom,
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: DevGpsSimulatorOverlay(
+                        displayCubit: displayCubit,
+                        mapLayerKey: mapLayerKey,
+                      ),
                     ),
                   ),
               ],
