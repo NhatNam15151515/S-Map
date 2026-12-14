@@ -165,9 +165,12 @@ class HomeScreenContentView extends StatelessWidget {
                   ),
                 if ((kDebugMode || Flavor.instance.isDev) &&
                     DevGpsSimulatorCubit.defaultSimulator != null)
-                  DevGpsSimulatorOverlay(
-                    topPadding: topPadding,
-                    displayCubit: displayCubit,
+                  Positioned(
+                    left: 10,
+                    top: topPadding + 148,
+                    child: DevGpsSimulatorOverlay(
+                      displayCubit: displayCubit,
+                    ),
                   ),
               ],
             );
