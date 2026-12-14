@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/interfaces/interfaces.dart';
+import 'package:s_map/screens/main/home/widgets/widgets.dart';
 import 'package:s_map/services/services.dart';
 
 class _FakeRealLocationService implements ILocationService {
@@ -211,6 +213,47 @@ void main() {
       expect(cubit.state.isIdle, isTrue);
 
       await cubit.close();
+    });
+  });
+
+  group('DevGpsSimulatorOverlay widget', () {
+    testWidgets('renders inside Stack Positioned and expands cleanly',
+        (tester) async {
+      final previousDefault = DevGpsSimulatorCubit.defaultSimulator;
+      DevGpsSimulatorCubit.defaultSimulator = simulator;
+      final displayCubit = MapDisplayCubit(locationService: simulator);
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  Positioned(
+                    left: 10,
+                    top: 148,
+                    child: DevGpsSimulatorOverlay(displayCubit: displayCubit),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('DEV GPS'), findsOneWidget);
+
+        await tester.tap(find.text('DEV GPS'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('DEV GPS SIM'), findsOneWidget);
+        expect(find.text('Tâm map'), findsOneWidget);
+        expect(find.text('Đầu tuyến'), findsOneWidget);
+        expect(find.text('Lỗi 0 km/h'), findsOneWidget);
+        expect(find.text('Nhiễu 50m'), findsOneWidget);
+      } finally {
+        await displayCubit.close();
+        DevGpsSimulatorCubit.defaultSimulator = previousDefault;
+      }
     });
   });
 }

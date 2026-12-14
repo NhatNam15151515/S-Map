@@ -13,11 +13,9 @@ import 'package:s_map/models/models.dart';
 class DevGpsSimulatorOverlay extends StatelessWidget {
   const DevGpsSimulatorOverlay({
     super.key,
-    required this.topPadding,
     required this.displayCubit,
   });
 
-  final double topPadding;
   final MapDisplayCubit displayCubit;
 
   @override
@@ -25,7 +23,6 @@ class DevGpsSimulatorOverlay extends StatelessWidget {
     return BlocProvider<DevGpsSimulatorCubit>(
       create: (_) => DevGpsSimulatorCubit(),
       child: _DevGpsSimulatorBody(
-        topPadding: topPadding,
         displayCubit: displayCubit,
       ),
     );
@@ -34,11 +31,9 @@ class DevGpsSimulatorOverlay extends StatelessWidget {
 
 class _DevGpsSimulatorBody extends StatelessWidget {
   const _DevGpsSimulatorBody({
-    required this.topPadding,
     required this.displayCubit,
   });
 
-  final double topPadding;
   final MapDisplayCubit displayCubit;
 
   List<List<double>>? _resolveActiveRoutePoints(BuildContext context) {
@@ -89,13 +84,9 @@ class _DevGpsSimulatorBody extends StatelessWidget {
     return BlocBuilder<DevGpsSimulatorCubit, DevGpsSimulatorState>(
       builder: (context, state) {
         final snap = state.snapshot;
-        return Positioned(
-          left: 10,
-          top: topPadding + 148,
-          child: state.isPanelExpanded
-              ? _buildExpandedPanel(context, state, snap)
-              : _buildCollapsedPill(context, snap),
-        );
+        return state.isPanelExpanded
+            ? _buildExpandedPanel(context, state, snap)
+            : _buildCollapsedPill(context, snap);
       },
     );
   }
