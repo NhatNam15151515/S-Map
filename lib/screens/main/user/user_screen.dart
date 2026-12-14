@@ -129,8 +129,8 @@ class UserScreen extends StatelessWidget with AppMixin, AuthMixin {
 
   @override
   Widget build(BuildContext context) {
-    final isAuthenticated = context.select<AuthCubit, bool>(
-      (c) => c.state.isAuthenticated,
+    final hasSignedInAccount = context.select<AuthCubit, bool>(
+      (c) => c.state.hasSignedInAccount,
     );
     final userProfile = context.select<AuthCubit, User>(
       (c) => c.currentProfile,
@@ -200,10 +200,10 @@ class UserScreen extends StatelessWidget with AppMixin, AuthMixin {
 
             const SizedBox(height: 8),
 
-            // 4. Auth action (Login if unauthenticated, Logout if authenticated)
+            // 4. Auth action (Login if guest/unauthenticated, Logout if signed in)
             UserMenuCard(
               children: [
-                if (isAuthenticated)
+                if (hasSignedInAccount)
                   UserMenuTile(
                     icon: Icons.logout_rounded,
                     title: tr(LocaleKeys.logOut),

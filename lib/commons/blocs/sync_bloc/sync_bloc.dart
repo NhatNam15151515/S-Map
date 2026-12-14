@@ -85,7 +85,9 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
       final currentCount = await _syncRepository.getPendingSyncCount();
       if (isClosed || emit.isDone) return;
 
-      if (currentCount == 0) {
+      final hasExplicitUserId =
+          event.userId != null && event.userId!.trim().isNotEmpty;
+      if (currentCount == 0 && !hasExplicitUserId) {
         emit(state.copyWith(
           status: SyncStatus.success,
           pendingCount: 0,

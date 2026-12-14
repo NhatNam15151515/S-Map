@@ -339,6 +339,48 @@ void main() {
       expect(await mockStorage.getStoredAuthToken(), isNull);
       await cubit.close();
     });
+
+    test('hasSignedInAccount is false for guest/anonymous and true for real account',
+        () async {
+      final cubit = AuthCubit(
+        sharedPreferences: NoOpSharedPreferences(),
+        secureStorage: NoOpSecureStorage(),
+      );
+
+      await cubit.loginGuest();
+      expect(cubit.state.isAuthenticated, isTrue);
+      expect(cubit.state.hasSignedInAccount, isFalse);
+
+      await cubit.onLoggedIn(User(id: 'anon_123', username: 'Khách'));
+      expect(cubit.state.hasSignedInAccount, isFalse);
+
+      await cubit.onLoggedIn(
+        User(id: 'google_123', username: 'Nam', email: 'nam@example.com'),
+      );
+      expect(cubit.state.hasSignedInAccount, isTrue);
+
+      await cubit.close();
+    });
+
+    test('signInWithGoogle cancel while in guest mode restores guest session',
+        () async {
+      final cubit = AuthCubit(
+        authRepos: _CustomMockAuthRepos(),
+        sharedPreferences: NoOpSharedPreferences(),
+        secureStorage: NoOpSecureStorage(),
+      );
+
+      await cubit.loginGuest();
+      expect(cubit.state.isAuthenticated, isTrue);
+      expect(cubit.state.hasSignedInAccount, isFalse);
+
+      final result = await cubit.signInWithGoogle();
+      expect(result, isFalse);
+      expect(cubit.state.isAuthenticated, isTrue);
+      expect(cubit.state.hasSignedInAccount, isFalse);
+
+      await cubit.close();
+    });
   });
 }
 

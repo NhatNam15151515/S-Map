@@ -221,6 +221,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<bool> signInWithGoogle() async {
     if (isClosed) return false;
+    final previousState = state;
     emit(state.copyWith(type: AuthStateType.loading, clearError: true));
     try {
       final user = await _authRepos.signInWithGoogle();
@@ -229,16 +230,24 @@ class AuthCubit extends Cubit<AuthState> {
         await onLoggedIn(user);
         return true;
       } else {
-        emit(state.copyWith(type: AuthStateType.unAuthenticated));
+        emit(
+          previousState.isAuthenticated
+              ? previousState.copyWith(clearError: true)
+              : state.copyWith(type: AuthStateType.unAuthenticated),
+        );
         return false;
       }
     } catch (e) {
       DLog.error('Lỗi đăng nhập Google: $e');
       if (isClosed) return false;
-      emit(state.copyWith(
-        type: AuthStateType.unAuthenticated,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        previousState.isAuthenticated
+            ? previousState.copyWith(errorMessage: e.toString())
+            : state.copyWith(
+                type: AuthStateType.unAuthenticated,
+                errorMessage: e.toString(),
+              ),
+      );
       return false;
     }
   }

@@ -96,14 +96,17 @@ class _MyAppState extends State<MyApp> {
       child: BlocListener<AuthCubit, AuthState>(
         bloc: authCubit,
         listenWhen: (previous, current) =>
-            previous.type != current.type && current.isAuthenticated,
+            current.hasSignedInAccount &&
+            (!previous.hasSignedInAccount ||
+                previous.loggedInProfile?.id != current.loggedInProfile?.id),
         listener: (context, state) {
-          // Firebase Auth can finish restoring/signing in after the first
-          // FavoritesCubit load. Reload here so cloud-saved POIs appear on
-          // the map and in the Saved screen immediately.
+          // Khi đăng nhập tài khoản thật (từ Guest/chưa đăng nhập hoặc khôi phục phiên),
+          // tự động đồng bộ toàn bộ dữ liệu local (địa điểm đã lưu, lộ trình vẽ, lịch sử chuyến đi)
+          // lên tài khoản Firestore.
+          final userId = state.loggedInProfile?.id;
           favoritesCubit.loadFavorites();
           savedRoutesCubit.loadSavedRoutes();
-          syncBloc.add(const SyncStarted());
+          syncBloc.add(SyncStarted(userId: userId));
         },
         child: BlocBuilder<AppCubit, AppState>(
           bloc: appCubit,
