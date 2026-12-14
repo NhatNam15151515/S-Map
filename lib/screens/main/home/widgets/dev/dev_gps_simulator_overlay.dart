@@ -5,6 +5,8 @@ import 'package:s_map/commons/blocs/blocs.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/utils/app_colors.dart';
 import 'package:s_map/models/models.dart';
+import 'package:s_map/screens/main/home/widgets/dev/dev_gps_map_marker_manager.dart';
+import 'package:s_map/screens/main/home/widgets/map/home_interactive_map_layer.dart';
 
 /// Dev-only floating GPS Simulator overlay.
 ///
@@ -15,9 +17,11 @@ class DevGpsSimulatorOverlay extends StatelessWidget {
   const DevGpsSimulatorOverlay({
     super.key,
     required this.displayCubit,
+    this.mapLayerKey,
   });
 
   final MapDisplayCubit displayCubit;
+  final GlobalKey<HomeInteractiveMapLayerState>? mapLayerKey;
 
   @override
   Widget build(BuildContext context) {
@@ -25,17 +29,35 @@ class DevGpsSimulatorOverlay extends StatelessWidget {
       create: (_) => DevGpsSimulatorCubit(),
       child: _DevGpsSimulatorBody(
         displayCubit: displayCubit,
+        mapLayerKey: mapLayerKey,
       ),
     );
   }
 }
 
-class _DevGpsSimulatorBody extends StatelessWidget {
+class _DevGpsSimulatorBody extends StatefulWidget {
   const _DevGpsSimulatorBody({
     required this.displayCubit,
+    this.mapLayerKey,
   });
 
   final MapDisplayCubit displayCubit;
+  final GlobalKey<HomeInteractiveMapLayerState>? mapLayerKey;
+
+  @override
+  State<_DevGpsSimulatorBody> createState() => _DevGpsSimulatorBodyState();
+}
+
+class _DevGpsSimulatorBodyState extends State<_DevGpsSimulatorBody> {
+  final DevGpsMapMarkerManager _markerManager = DevGpsMapMarkerManager();
+
+  MapDisplayCubit get displayCubit => widget.displayCubit;
+
+  @override
+  void dispose() {
+    _markerManager.clear(widget.mapLayerKey?.currentState?.mapController);
+    super.dispose();
+  }
 
   List<List<double>>? _resolveActiveRoutePoints(BuildContext context) {
     final navRoute = context.read<NavigationBloc>().state.currentRoute;
@@ -90,15 +112,20 @@ class _DevGpsSimulatorBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocConsumer<DevGpsSimulatorCubit, DevGpsSimulatorState>(
       listenWhen: (prev, curr) =>
-          curr.snapshot.isEnabled &&
-          (prev.snapshot.latitude != curr.snapshot.latitude ||
-              prev.snapshot.longitude != curr.snapshot.longitude ||
-              prev.snapshot.isEnabled != curr.snapshot.isEnabled),
+          prev.snapshot.isEnabled != curr.snapshot.isEnabled ||
+          prev.snapshot.latitude != curr.snapshot.latitude ||
+          prev.snapshot.longitude != curr.snapshot.longitude ||
+          prev.snapshot.headingDeg != curr.snapshot.headingDeg,
       listener: (context, state) {
+        // Vẽ/cập nhật chấm xanh lá + vạch hướng trực tiếp trên MapLibre tại tọa độ giả lập.
+        _markerManager.sync(
+          widget.mapLayerKey?.currentState?.mapController,
+          state.snapshot,
+        );
         // Khi chưa bấm "Bắt đầu đi", đồng bộ camera bản đồ theo tọa độ giả lập
         // để nhìn thấy rõ điểm giả lập đang di chuyển.
         // Khi đang dẫn đường, để 100% NavigationBloc thật điều khiển camera & mũi tên.
-        if (!_isCurrentlyNavigating(context)) {
+        if (state.snapshot.isEnabled && !_isCurrentlyNavigating(context)) {
           displayCubit.focusCurrentLocation(
             LatLng(state.snapshot.latitude, state.snapshot.longitude),
           );
