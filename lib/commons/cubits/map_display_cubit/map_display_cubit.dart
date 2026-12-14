@@ -374,7 +374,8 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     if (state.center == position.target &&
         state.zoom == position.zoom &&
         state.rotation == position.bearing &&
-        state.errorMessageKey == null) {
+        state.errorMessageKey == null &&
+        state.cameraAction == null) {
       return;
     }
 
@@ -382,16 +383,23 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
       center: position.target,
       zoom: position.zoom,
       rotation: position.bearing,
+      clearCameraAction: true, // Hủy cameraAction cũ để không bị replay khi rebuild
       clearError: true, // Xóa thông báo lỗi khi người dùng di chuyển bản đồ
     ));
   }
 
   void onCameraTrackingDismissed() {
-    // When user manually pans map, stop tracking & reset to North-up
+    // When user manually pans/zooms/rotates map, stop tracking & compass
     _stopCompassListening();
+    if (!state.isFollowingUser &&
+        state.orientationMode == MapOrientationMode.northUp &&
+        state.cameraAction == null) {
+      return;
+    }
     emit(state.copyWith(
       isFollowingUser: false,
       orientationMode: MapOrientationMode.northUp,
+      clearCameraAction: true,
     ));
   }
 
@@ -401,6 +409,7 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     _stopCompassListening();
     emit(state.copyWith(
       isFollowingUser: false,
+      clearCameraAction: true,
     ));
   }
 

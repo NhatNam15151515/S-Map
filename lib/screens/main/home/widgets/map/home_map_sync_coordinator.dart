@@ -31,6 +31,7 @@ class HomeMapSyncCoordinator {
   int _navListenerGeneration = 0;
   int _routeMarkerSyncGeneration = 0;
   bool _didAutoFollowNavigation = false;
+  int? _lastHandledCameraActionTimestamp;
 
   HomeMapSyncCoordinator({
     required this.getMapController,
@@ -55,7 +56,12 @@ class HomeMapSyncCoordinator {
     MapDisplayState state,
   ) async {
     onApplyMapStyle(state.styleString);
-    if (state.cameraAction != null) onCameraAction(state.cameraAction!);
+    final action = state.cameraAction;
+    if (action != null &&
+        action.timestamp != _lastHandledCameraActionTimestamp) {
+      _lastHandledCameraActionTimestamp = action.timestamp;
+      onCameraAction(action);
+    }
     if (state.selectedPoi != null) {
       await onSetSelectedPoiMarker(state.selectedPoi!);
     } else if (symbolManager.selectedPoi != null) {
