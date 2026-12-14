@@ -434,11 +434,15 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       }
     }
 
-    // 0. Tích luỹ số liệu vận tốc và quãng đường vào MetricsTracker
+    // 0. Tích luỹ số liệu vận tốc, quãng đường và tên đường hiện tại vào MetricsTracker
     _metricsTracker.recordFix(
       lat: trackingLat,
       lon: trackingLon,
       speedKmh: speedKmh,
+      streetName: state.isOffRoute
+          ? null
+          : state.currentInstruction?.streetName,
+      timestamp: nowTime,
     );
 
     // 1. Phân tích chu kỳ vị trí thông qua TrackingCoordinator

@@ -23,6 +23,7 @@ class TripDetailStreetsCard extends StatefulWidget {
 class _TripDetailStreetsCardState extends State<TripDetailStreetsCard> {
   String? _originName;
   String? _stoppedName;
+  Map<int, String> _resolvedSegmentStreets = const {};
   List<TripLegItem> _cachedLegs = const [];
 
   @override
@@ -50,6 +51,7 @@ class _TripDetailStreetsCardState extends State<TripDetailStreetsCard> {
       widget.trip,
       customOrigin: _originName,
       customStopped: _stoppedName,
+      resolvedSegmentStreets: _resolvedSegmentStreets,
     );
   }
 
@@ -90,10 +92,26 @@ class _TripDetailStreetsCardState extends State<TripDetailStreetsCard> {
       }
     }
 
+    // Tra cứu tên đường thật tại trung điểm các chặng giữa cho chuyến đi cũ chưa có streetLegs
+    final updatedSegmentStreets = Map<int, String>.from(_resolvedSegmentStreets);
+    final midpoints = TripLegExtractor.extractMidpointsForUnnamedSegments(trip);
+    for (final entry in midpoints.entries) {
+      if (updatedSegmentStreets.containsKey(entry.key)) continue;
+      final resolved = await TripAddressResolver.resolveAddressAtCoordinate(
+        entry.value[0],
+        entry.value[1],
+      );
+      if (resolved != null && resolved.trim().isNotEmpty) {
+        updatedSegmentStreets[entry.key] = resolved.trim();
+        needsUpdate = true;
+      }
+    }
+
     if (needsUpdate && mounted) {
       setState(() {
         _originName = updatedOrigin;
         _stoppedName = updatedStopped;
+        _resolvedSegmentStreets = updatedSegmentStreets;
         _computeLegs();
       });
     }
