@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:s_map/commons/blocs/blocs.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
+import 'package:s_map/flavor/flavor.dart';
 import 'package:s_map/models/models.dart';
 import 'package:s_map/screens/main/home/widgets/widgets.dart';
 
@@ -158,6 +160,12 @@ class HomeScreenContentView extends StatelessWidget {
                   ),
                 if (isNavigating)
                   HomeNavigationOverlay(
+                    topPadding: topPadding,
+                    displayCubit: displayCubit,
+                  ),
+                if ((kDebugMode || Flavor.instance.isDev) &&
+                    DevGpsSimulatorCubit.defaultSimulator != null)
+                  DevGpsSimulatorOverlay(
                     topPadding: topPadding,
                     displayCubit: displayCubit,
                   ),

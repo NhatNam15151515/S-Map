@@ -15,6 +15,8 @@ import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/flavor/flavor.dart';
 import 'dart:io';
 import 'package:s_map/commons/log/log.dart';
+import 'package:s_map/interfaces/interfaces.dart';
+import 'package:s_map/screens/search/search_screen.dart';
 import 'package:s_map/services/services.dart';
 
 void main() async {
@@ -38,7 +40,16 @@ void main() async {
   TripServiceImpl.defaultFireStoreService = FireStoreService.instance;
   TripServiceImpl.defaultAuthService = FirebaseAuthService.instance;
   AppReposProvider.init(routingService: RoutingServiceImpl.instance);
-  MapDisplayCubit.defaultLocationService = LocationService.instance;
+  final bool isDevEnvironment = kDebugMode || Flavor.instance.isDev;
+  final ILocationService appLocationService = isDevEnvironment
+      ? DevLocationSimulatorService.instance
+      : LocationService.instance;
+  if (isDevEnvironment) {
+    DevGpsSimulatorCubit.defaultSimulator =
+        DevLocationSimulatorService.instance;
+  }
+  MapDisplayCubit.defaultLocationService = appLocationService;
+  SearchScreen.defaultLocationService = appLocationService;
   MapDisplayCubit.defaultCompassService = CompassService.instance;
   MapDisplayCubit.defaultMapStyleService = MapStyleService.instance;
   MapDisplayCubit.defaultDarkModeResolver = () {
@@ -60,8 +71,8 @@ void main() async {
   AuthCubit.defaultSecureStorage = AppSecureStorage.instance;
   AuthCubit.defaultLocalAuthService = FlutterLocalAuth.instance;
   AuthCubit.defaultAnalyticsService = FirebaseAnalyticsService();
-  RoutePreviewCubit.defaultLocationService = LocationService.instance;
-  NavigationBloc.defaultLocationService = LocationService.instance;
+  RoutePreviewCubit.defaultLocationService = appLocationService;
+  NavigationBloc.defaultLocationService = appLocationService;
   NavigationBloc.defaultDeviceInfoService = DeviceInfoService.instance;
   NavigationBloc.defaultActiveTripService = ActiveTripServiceImpl.instance;
   NavigationBloc.defaultVisitedPoiService = VisitedPoiServiceImpl.instance;
