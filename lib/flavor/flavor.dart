@@ -11,6 +11,7 @@ class Flavor {
 
   late FlavorEnum currentFlavor;
 
+  bool get isDev => currentFlavor == FlavorEnum.dev;
   bool get isProd => currentFlavor == FlavorEnum.pro;
 
   String get name => const String.fromEnvironment("FLAVOR");

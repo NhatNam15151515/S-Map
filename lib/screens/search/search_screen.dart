@@ -12,6 +12,8 @@ import 'widgets/widgets.dart';
 export 'package:s_map/models/search_screen_args.dart';
 
 class SearchScreen extends StatefulWidget {
+  static ILocationService? defaultLocationService;
+
   final LatLng? userLocation;
   final bool hasExistingDestinations;
   final ILocationService? locationService;
@@ -36,7 +38,9 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _locationService = widget.locationService ?? LocationService.instance;
+    _locationService = widget.locationService ??
+        SearchScreen.defaultLocationService ??
+        LocationService.instance;
     final poiRepository = PoiRepositoryImpl();
     _searchBloc = SearchBloc(
       poiRepository: poiRepository,
