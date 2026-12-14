@@ -42,7 +42,7 @@ class NavigationTopPanel extends StatelessWidget {
         final announcesUpcomingTurn =
             state.isPreAnnounced && nextInstruction != null;
         final bannerInstruction = announcesUpcomingTurn
-            ? nextInstruction!
+            ? nextInstruction
             : currentInstruction;
         // currentInstruction describes the segment the user is already on.
         // Its turn sign is the maneuver used to enter that street, so while

@@ -120,7 +120,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
            ),
        super(const NavigationState()) {
     on<StartNavigation>(_onStartNavigation);
-    on<LocationUpdated>(_onLocationUpdated);
+    on<LocationUpdated>(_onLocationUpdated, transformer: sequential());
     on<RerouteRequested>(_onRerouteRequested, transformer: restartable());
     on<StopNavigation>(_onStopNavigation);
     on<ClearNavigation>(_onClearNavigation);
@@ -277,6 +277,8 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     final initialProgress = _trackingCoordinator.initializeProgress(
       event.initialRoute.instructions,
     );
+    final promptOem = await _devicePolicy.checkBatteryOptimizationPrompt();
+    if (generation != _requestGeneration || isClosed || emit.isDone) return;
 
     emit(
       NavigationState.start(
@@ -287,7 +289,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         destinationName: event.destinationName,
         profile: event.profile,
         initialProgress: initialProgress,
-        promptBatteryOptimizationOem: null,
+        promptBatteryOptimizationOem: promptOem,
       ),
     );
 
@@ -413,6 +415,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       DLog.info('🏁 [NavigationBloc] User arrived at destination!');
       _requestGeneration++;
       await _cancelGpsSubscription();
+      await _devicePolicy.disableKeepScreenOn();
 
       final tripRoute = _buildTripRouteForFinalization();
       final result = await _persistenceCoordinator.finalizeTrip(

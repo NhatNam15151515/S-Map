@@ -131,9 +131,9 @@ void main() {
       await tester.pump();
 
       expect(find.text('250 m'), findsOneWidget);
-      expect(find.textContaining('Đồng Khởi'), findsOneWidget);
+      // Khi isPreAnnounced == true, banner chính hiển thị ngã rẽ sắp tới (Lê Thánh Tôn, rẽ trái)
       expect(find.textContaining('Lê Thánh Tôn'), findsOneWidget);
-      expect(find.byIcon(Icons.turn_right_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.turn_left_rounded), findsOneWidget);
     });
 
     testWidgets(

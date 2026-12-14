@@ -325,28 +325,37 @@ class RoutingMethodChannelHandler(
             return
         }
 
-        backgroundExecutor.execute {
-            try {
-                routingService.dispose()
-                postSuccess(result, true)
-            } catch (e: Exception) {
-                postError(
-                    result,
-                    RoutingConstants.ERR_CODE_ROUTING_FAILED,
-                    "Failed to dispose GraphHopper: ${e.message}",
-                    null
-                )
+        try {
+            backgroundExecutor.execute {
+                try {
+                    routingService.dispose()
+                    postSuccess(result, true)
+                } catch (e: Throwable) {
+                    postError(
+                        result,
+                        RoutingConstants.ERR_CODE_ROUTING_FAILED,
+                        "Failed to dispose GraphHopper: ${e.message}",
+                        null
+                    )
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            postSuccess(result, true)
         }
     }
 
     override fun close() {
         if (!backgroundExecutor.isShutdown) {
+            try {
+                backgroundExecutor.execute {
+                    try {
+                        routingService.dispose()
+                    } catch (_: Throwable) {
+                    }
+                }
+            } catch (_: Exception) {
+            }
             backgroundExecutor.shutdown()
-        }
-        try {
-            routingService.dispose()
-        } catch (_: Exception) {
         }
     }
 }

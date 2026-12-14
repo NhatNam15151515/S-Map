@@ -716,6 +716,7 @@ class RouteDrawingBloc extends Bloc<RouteDrawingEvent, RouteDrawingState> {
       return;
     }
 
+    final gen = ++_currentGeneration;
     final from = state.points[idx];
     final to = state.points[idx + 1];
     final currentSeg = state.segments[idx];
@@ -745,7 +746,12 @@ class RouteDrawingBloc extends Bloc<RouteDrawingEvent, RouteDrawingState> {
       );
     }
 
-    if (isClosed || emit.isDone) return;
+    if (isClosed ||
+        emit.isDone ||
+        gen != _currentGeneration ||
+        idx >= state.segments.length) {
+      return;
+    }
 
     final newSegments = List<RouteResult>.from(state.segments);
     newSegments[idx] = updatedSeg;

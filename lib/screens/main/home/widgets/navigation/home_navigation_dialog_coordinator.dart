@@ -38,6 +38,7 @@ class HomeNavigationDialogCoordinator {
     required VoidCallback onDone,
     required VoidCallback onDismissed,
   }) {
+    var doneTriggered = false;
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -45,10 +46,16 @@ class HomeNavigationDialogCoordinator {
       builder: (modalContext) => TripSummaryBottomSheet(
         summary: summary,
         onDone: () {
+          doneTriggered = true;
           Navigator.of(modalContext).pop();
           onDone();
         },
       ),
-    ).whenComplete(onDismissed);
+    ).whenComplete(() {
+      if (!doneTriggered) {
+        onDone();
+      }
+      onDismissed();
+    });
   }
 }
