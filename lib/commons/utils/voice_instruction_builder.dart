@@ -81,6 +81,28 @@ class VoiceInstructionBuilder {
     return 'Chú ý, bạn đang đi quá tốc độ giới hạn $limitStr ki-lô-mét trên giờ';
   }
 
+  /// Câu cảnh báo các biển báo nguy hiểm / chỉ dẫn phía trước.
+  static String buildRoadSignWarning({
+    required String signKey,
+  }) {
+    switch (signKey) {
+      case 'tunnel':
+        return 'Phía trước có đường hầm, chú ý bật đèn xe';
+      case 'ferry':
+        return 'Phía trước có bến phà, chú ý giảm tốc độ';
+      case 'roundabout':
+        return 'Phía trước có vòng xuyến, chú ý nhường đường';
+      case 'sharpTurnLeft':
+        return 'Phía trước có khúc cua gấp bên trái, chú ý giảm tốc độ';
+      case 'sharpTurnRight':
+        return 'Phía trước có khúc cua gấp bên phải, chú ý giảm tốc độ';
+      case 'uTurn':
+        return 'Phía trước có điểm quay đầu xe, chú ý quan sát';
+      default:
+        return '';
+    }
+  }
+
   // ============================================================
   // Private helpers
   // ============================================================

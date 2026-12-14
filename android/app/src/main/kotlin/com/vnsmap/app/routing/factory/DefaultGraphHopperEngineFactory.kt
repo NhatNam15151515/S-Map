@@ -342,9 +342,8 @@ class DefaultGraphHopperEngineFactory : IGraphHopperEngineFactory {
                 val instructions = ArrayList<RouteInstruction>(instructionList?.size ?: 0)
 
                 // Trích xuất speed limit cho mỗi instruction segment
-                // Chiến lược: dùng path.calcDetails("max_speed") nếu có,
-                // fallback sang giá trị mặc định từ custom model (dựa trên road_class).
-                val speedLimitByInstruction = extractSpeedLimitsPerInstruction(path, hopper)
+                // Trích xuất max_speed và road_environment (TUNNEL/BRIDGE/FERRY) theo từng instruction
+                val edgeMetaByInstruction = extractEdgeMetaPerInstruction(path, hopper)
 
                 if (instructionList != null) {
                     for ((idx, ins: Instruction) in instructionList.withIndex()) {
@@ -374,7 +373,8 @@ class DefaultGraphHopperEngineFactory : IGraphHopperEngineFactory {
                                 time = ins.time,
                                 sign = ins.sign,
                                 points = insPoints,
-                                maxSpeedKmh = speedLimitByInstruction.getOrNull(idx)
+                                maxSpeedKmh = edgeMetaByInstruction.getOrNull(idx)?.first,
+                                roadEnvironment = edgeMetaByInstruction.getOrNull(idx)?.second
                             )
                         )
                     }
@@ -571,62 +571,83 @@ class DefaultGraphHopperEngineFactory : IGraphHopperEngineFactory {
          *
          * @return List<Double?> có cùng kích thước với instructionList
          */
-        private fun extractSpeedLimitsPerInstruction(
+        private fun extractEdgeMetaPerInstruction(
             path: ResponsePath,
             hopper: GraphHopper
-        ): List<Double?> {
+        ): List<Pair<Double?, String?>> {
             val instructionList = path.instructions ?: return emptyList()
             val numInstructions = instructionList.size
 
             try {
-                // Lấy max_speed EncodedValue
+                // Lấy max_speed và road_environment EncodedValues
                 val maxSpeedEnc = try {
                     hopper.encodingManager.getDecimalEncodedValue(
                         com.graphhopper.routing.ev.MaxSpeed.KEY
                     )
                 } catch (_: Exception) { null }
 
-                if (maxSpeedEnc == null) {
-                    return List(numInstructions) { null }
+                val roadEnvEnc = try {
+                    hopper.encodingManager.getEnumEncodedValue(
+                        com.graphhopper.routing.ev.RoadEnvironment.KEY,
+                        com.graphhopper.routing.ev.RoadEnvironment::class.java
+                    )
+                } catch (_: Exception) { null }
+
+                if (maxSpeedEnc == null && roadEnvEnc == null) {
+                    return List(numInstructions) { Pair(null, null) }
                 }
 
-                val locationIndex = hopper.locationIndex ?: return List(numInstructions) { null }
+                val locationIndex = hopper.locationIndex
+                    ?: return List(numInstructions) { Pair(null, null) }
                 val vehicleAccess = try {
                     hopper.encodingManager.getBooleanEncodedValue(
                         com.graphhopper.routing.ev.VehicleAccess.key("car")
                     )
-                } catch (_: Exception) { null } ?: return List(numInstructions) { null }
+                } catch (_: Exception) { null }
+                    ?: return List(numInstructions) { Pair(null, null) }
 
                 val edgeFilter = com.graphhopper.routing.util.AccessFilter.allEdges(vehicleAccess)
-                val result = ArrayList<Double?>(numInstructions)
+                val result = ArrayList<Pair<Double?, String?>>(numInstructions)
 
-                // Với mỗi instruction: snap điểm đầu tiên → edge gần nhất → đọc max_speed
+                // Với mỗi instruction: snap điểm đầu tiên → edge gần nhất → đọc max_speed & road_environment
                 for (ins in instructionList) {
                     if (ins.points.size() == 0) {
-                        result.add(null)
+                        result.add(Pair(null, null))
                         continue
                     }
 
                     val lat = ins.points.getLat(0)
                     val lon = ins.points.getLon(0)
 
-                    val speed: Double? = try {
+                    val meta: Pair<Double?, String?> = try {
                         val snap = locationIndex.findClosest(lat, lon, edgeFilter)
                         if (snap.isValid) {
                             val edge = snap.closestEdge
-                            val maxSpeed = edge.get(maxSpeedEnc)
-                            // MaxSpeed trả về Double.POSITIVE_INFINITY khi không có tag
-                            if (maxSpeed.isFinite() && maxSpeed > 0 && maxSpeed < 999) maxSpeed else null
-                        } else null
-                    } catch (_: Exception) { null }
+                            val speed: Double? = if (maxSpeedEnc != null) {
+                                val maxSpeed = edge.get(maxSpeedEnc)
+                                if (maxSpeed.isFinite() && maxSpeed > 0 && maxSpeed < 999) maxSpeed else null
+                            } else null
 
-                    result.add(speed)
+                            val env: String? = if (roadEnvEnc != null) {
+                                when (edge.get(roadEnvEnc)) {
+                                    com.graphhopper.routing.ev.RoadEnvironment.TUNNEL -> "TUNNEL"
+                                    com.graphhopper.routing.ev.RoadEnvironment.BRIDGE -> "BRIDGE"
+                                    com.graphhopper.routing.ev.RoadEnvironment.FERRY -> "FERRY"
+                                    else -> null
+                                }
+                            } else null
+
+                            Pair(speed, env)
+                        } else Pair(null, null)
+                    } catch (_: Exception) { Pair(null, null) }
+
+                    result.add(meta)
                 }
 
                 return result
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to extract speed limits: ${e.message}")
-                return List(numInstructions) { null }
+                Log.w(TAG, "Failed to extract edge metadata: ${e.message}")
+                return List(numInstructions) { Pair(null, null) }
             }
         }
     }
