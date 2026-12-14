@@ -20,19 +20,32 @@ class SyncRepositoryImpl implements ISyncRepository {
   @override
   Future<List<String>> syncPendingTrips(String userId) async {
     final queuedIds = await _syncService.getQueuedTripIds();
-    if (queuedIds.isEmpty) return [];
+    final Map<String, TripRecordModel> tripsById = {};
 
-    final List<TripRecordModel> tripsToSync = [];
     for (final id in queuedIds) {
       final trip = await _tripRepository.getTripById(id);
       if (trip != null) {
-        tripsToSync.add(trip);
+        tripsById[trip.id] = trip;
       } else {
         // Bản ghi không còn tồn tại trong local storage, loại bỏ khỏi queue
         await _syncService.removeQueuedTrip(id);
       }
     }
 
+    // Quét thêm các chuyến đi được lưu cục bộ lúc chưa đăng nhập (isSynced == false)
+    // để đảm bảo toàn bộ dữ liệu offline được đồng bộ vào tài khoản khi đăng nhập.
+    try {
+      final allLocalTrips = await _tripRepository.getTrips();
+      for (final trip in allLocalTrips) {
+        if (!trip.isSynced && trip.id.isNotEmpty) {
+          tripsById.putIfAbsent(trip.id, () => trip);
+        }
+      }
+    } catch (e) {
+      DLog.warning('⚠️ [SyncRepository] Không thể quét chuyến đi local chưa đồng bộ: $e');
+    }
+
+    final tripsToSync = tripsById.values.toList();
     if (tripsToSync.isEmpty) return [];
 
     try {

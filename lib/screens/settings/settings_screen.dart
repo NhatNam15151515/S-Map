@@ -133,7 +133,8 @@ class SettingsScreen extends StatelessWidget with AppMixin {
             SettingsSectionTitle(title: tr(LocaleKeys.account)),
             SettingsGroupCard(
               children: [
-                if (context.select<AuthCubit, bool>((c) => c.state.isAuthenticated))
+                if (context.select<AuthCubit, bool>(
+                    (c) => c.state.hasSignedInAccount))
                   SettingsItemTile(
                     icon: Icons.logout_rounded,
                     title: tr(LocaleKeys.logOut),
