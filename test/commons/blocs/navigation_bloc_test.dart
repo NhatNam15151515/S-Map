@@ -675,12 +675,28 @@ void main() {
         })),
       );
 
-      // GPS di chuyển đến sát ngã rẽ (<30m) sau 12s -> tự động advance sang instruction 1
+      // GPS cách ngã rẽ ~11m (chưa tới điểm quẹo) -> KHÔNG được advance sớm
       bloc.add(LocationUpdated(
         latitude: 10.7749,
         longitude: 106.6980,
         speed: 5.0,
         timestamp: t0.add(const Duration(seconds: 12)),
+      ));
+
+      await expectLater(
+        bloc.stream,
+        emits(predicate<NavigationState>((state) {
+          return state.currentInstructionIndex == 0 &&
+              state.currentInstruction?.text == 'Đi thẳng trên Lê Lợi';
+        })),
+      );
+
+      // GPS đã quẹo vào đường Đồng Khởi (~22m sau mốc rẽ) -> tự động advance sang instruction 1
+      bloc.add(LocationUpdated(
+        latitude: 10.7750,
+        longitude: 106.6982,
+        speed: 5.0,
+        timestamp: t0.add(const Duration(seconds: 16)),
       ));
 
       await expectLater(

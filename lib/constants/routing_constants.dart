@@ -51,7 +51,9 @@ class RoutingConstants {
   static const double closeDistanceZoomLevel = 16.0;
 
   // Turn-by-turn Navigation Thresholds
-  static const double defaultAdvanceThresholdMeters = 30.0;
+  // Chỉ advance khi xe đã chạm tâm ngã rẽ (< 5m) hoặc đã thực sự quẹo vào đoạn đường mới
+  // (tránh chuyển chỉ dẫn quá sớm khi còn cách ngã rẽ 5-30m).
+  static const double defaultAdvanceThresholdMeters = 5.0;
   static const double defaultPreAnnounceThresholdMeters = 500.0;
   static const double defaultArrivalThresholdMeters = 20.0;
   static const double defaultOffRouteThresholdMeters = 35.0;

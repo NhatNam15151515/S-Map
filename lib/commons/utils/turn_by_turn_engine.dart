@@ -74,7 +74,8 @@ class TurnByTurnEngine implements ITurnByTurnEngine {
         .toInt();
     double distToNextMeters = 0.0;
 
-    // 1. Advance Logic: Kiểm tra xem đã vượt qua / đến gần (< 30m) điểm rẽ kế tiếp chưa
+    // 1. Advance Logic: Chỉ chuyển sang chặng tiếp theo khi xe đã chạm tâm ngã rẽ
+    // (< advanceThresholdMeters, mặc định 5m) HOẶC đã thực sự quẹo vào thân đoạn đường mới.
     while (activeIndex < instructions.length - 1) {
       final nextInstruction = instructions[activeIndex + 1];
       final currentInstruction = instructions[activeIndex];
@@ -106,27 +107,26 @@ class TurnByTurnEngine implements ITurnByTurnEngine {
             maneuverPoint[1],
           );
 
-      // Kiểm tra xe đã rẽ qua mốc chuyển hướng và đang đi vào thân đoạn đường tiếp theo
-      bool hasPassedTurn = false;
-      if (nextInstruction.points.length >= 2 &&
-          _isValidCoordinate(nextInstruction.points[1])) {
-        final p1 = nextInstruction.points[1];
-        final distToP1 = MapGeometryUtils.haversineDistanceMeters(
-          currentLat,
-          currentLon,
-          p1[0],
-          p1[1],
-        );
-        if (distToP1 < d) {
-          hasPassedTurn = true;
-        }
-      }
+      // Kiểm tra hình học xem xe đã thực sự quẹo qua ngã rẽ và đi vào thân đoạn đường tiếp theo chưa
+      final bool hasPassedTurn = _hasEnteredNextInstruction(
+        currentLat: currentLat,
+        currentLon: currentLon,
+        maneuverPoint: maneuverPoint,
+        remainingOnCurrentMeters: d,
+        currentInstruction: currentInstruction,
+        nextInstruction: nextInstruction,
+      );
 
-      if (d < advanceThresholdMeters || hasPassedTurn) {
+      // Riêng chặng đích cuối (arrive) giữ ngưỡng rộng hơn một chút (arrivalThresholdMeters)
+      final effectiveAdvanceThreshold = nextInstruction.type.isArrive
+          ? arrivalThresholdMeters
+          : advanceThresholdMeters;
+
+      if (d < effectiveAdvanceThreshold || hasPassedTurn) {
         activeIndex++;
         distToNextMeters = d;
         DLog.info(
-          '⏭️ [TurnByTurnEngine] Advance to instruction #$activeIndex: "${instructions[activeIndex].text}" (dist=${d.toStringAsFixed(1)}m < ${advanceThresholdMeters.toStringAsFixed(0)}m, hasPassed=$hasPassedTurn)',
+          '⏭️ [TurnByTurnEngine] Advance to instruction #$activeIndex: "${instructions[activeIndex].text}" (dist=${d.toStringAsFixed(1)}m < ${effectiveAdvanceThreshold.toStringAsFixed(0)}m, hasPassed=$hasPassedTurn)',
         );
       } else {
         distToNextMeters = d;
@@ -255,6 +255,67 @@ class TurnByTurnEngine implements ITurnByTurnEngine {
       );
     }
     return remaining;
+  }
+
+  /// Xác định bằng hình học polyline xem xe đã thực sự quẹo qua [maneuverPoint]
+  /// và đi vào thân [nextInstruction] hay chưa.
+  ///
+  /// Tránh lỗi advance sớm ở ngã rẽ góc nhọn / chữ U hoặc khi xe vẫn đang tiến
+  /// tới giao lộ trên [currentInstruction].
+  bool _hasEnteredNextInstruction({
+    required double currentLat,
+    required double currentLon,
+    required List<double> maneuverPoint,
+    required double remainingOnCurrentMeters,
+    required RouteInstruction currentInstruction,
+    required RouteInstruction nextInstruction,
+  }) {
+    final nextPoints = nextInstruction.points;
+    if (nextPoints.length < 2 ||
+        nextPoints.any((point) => !_isValidCoordinate(point))) {
+      return false;
+    }
+
+    final (_, distToNextPolyline, nextProjLat, nextProjLon) =
+        MapGeometryUtils.findClosestPointOnPolyline(
+      pLat: currentLat,
+      pLon: currentLon,
+      points: nextPoints,
+    );
+
+    // Xe phải nằm gần thân đoạn đường mới (<= 25m)
+    if (distToNextPolyline > 25.0) return false;
+
+    // Điểm chiếu trên đoạn mới phải đã đi qua mốc rẽ ít nhất 8m
+    final progressIntoNext = MapGeometryUtils.haversineDistanceMeters(
+      maneuverPoint[0],
+      maneuverPoint[1],
+      nextProjLat,
+      nextProjLon,
+    );
+    if (progressIntoNext < 8.0) return false;
+
+    // Nếu có geometry của chặng hiện tại, xe phải bám sát đoạn mới hơn đoạn cũ
+    final curPoints = currentInstruction.points;
+    if (curPoints.length >= 2 &&
+        curPoints.every((point) => _isValidCoordinate(point))) {
+      final (_, distToCurrentPolyline, _, _) =
+          MapGeometryUtils.findClosestPointOnPolyline(
+        pLat: currentLat,
+        pLon: currentLon,
+        points: curPoints,
+      );
+      // Nếu xe vẫn đang bám sát đoạn cũ hơn (hoặc ngang bằng khi còn > 12m), chưa advance
+      if (distToNextPolyline >= distToCurrentPolyline) {
+        return false;
+      }
+      if (remainingOnCurrentMeters > 15.0 &&
+          distToNextPolyline + 3.0 >= distToCurrentPolyline) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   /// Kiểm tra xem điểm tọa độ có hợp lệ và đầy đủ 2 thành phần kinh vĩ độ hay không

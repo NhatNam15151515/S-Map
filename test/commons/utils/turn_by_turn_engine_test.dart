@@ -309,6 +309,67 @@ void main() {
       expect(progressEmpty.hasArrived, isFalse);
     });
 
+    test('default TurnByTurnEngine does NOT advance prematurely 5-11m before a turn', () {
+      const defaultEngine = TurnByTurnEngine();
+      // Maneuver point step 0 -> step 1 is (21.0245, 105.8400)
+      // At (21.02442, 105.8400), distance is ~8.9m before the turn
+      final beforeTurn = defaultEngine.updateProgress(
+        currentLat: 21.02442,
+        currentLon: 105.8400,
+        instructions: sampleInstructions,
+        currentInstructionIndex: 0,
+      );
+      expect(beforeTurn.currentInstructionIndex, equals(0));
+      expect(beforeTurn.nextInstruction?.text, equals('Rẽ phải vào Trần Hưng Đạo'));
+
+      // After actually turning onto Trần Hưng Đạo (~15m past the corner)
+      final afterTurn = defaultEngine.updateProgress(
+        currentLat: 21.0245,
+        currentLon: 105.84015,
+        instructions: sampleInstructions,
+        currentInstructionIndex: 0,
+      );
+      expect(afterTurn.currentInstructionIndex, equals(1));
+      expect(afterTurn.currentInstruction?.text, equals('Rẽ phải vào Trần Hưng Đạo'));
+    });
+
+    test('default TurnByTurnEngine does NOT advance early on sharp U-turn before reaching corner', () {
+      const defaultEngine = TurnByTurnEngine();
+      const uTurnInstructions = [
+        RouteInstruction(
+          text: 'Đi thẳng',
+          streetName: 'Đường A',
+          distance: 100.0,
+          time: 12000,
+          sign: 0,
+          points: [
+            [21.0200, 105.8400],
+            [21.0209, 105.8400],
+          ],
+        ),
+        RouteInstruction(
+          text: 'Quay đầu',
+          streetName: 'Đường A (chiều ngược)',
+          distance: 100.0,
+          time: 12000,
+          sign: -8,
+          points: [
+            [21.0209, 105.8400],
+            [21.0200, 105.84015], // Chạy song song ngược lại cách ~15m
+          ],
+        ),
+      ];
+
+      // Xe vẫn đang ở trên Đường A cách chỗ quay đầu ~33m
+      final progress = defaultEngine.updateProgress(
+        currentLat: 21.0206,
+        currentLon: 105.8400,
+        instructions: uTurnInstructions,
+        currentInstructionIndex: 0,
+      );
+      expect(progress.currentInstructionIndex, equals(0));
+    });
+
     test('updateProgress falls back to instruction distance when points are empty', () {
       const corrupted = [
         RouteInstruction(
