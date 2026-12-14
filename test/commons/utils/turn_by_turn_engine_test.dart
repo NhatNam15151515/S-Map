@@ -370,6 +370,19 @@ void main() {
       expect(progress.currentInstructionIndex, equals(0));
     });
 
+    test('default TurnByTurnEngine rejoins ahead instruction when user shortcuts onto a later segment', () {
+      const defaultEngine = TurnByTurnEngine();
+      // Đang ở index 0 (Lê Duẩn), nhưng xe đi tắt và đã nằm ngay trên thân chặng 2 (Quán Sứ: 21.0245..21.0260, 105.8435)
+      final progress = defaultEngine.updateProgress(
+        currentLat: 21.0252,
+        currentLon: 105.8435,
+        instructions: sampleInstructions,
+        currentInstructionIndex: 0,
+      );
+      expect(progress.currentInstructionIndex, equals(2));
+      expect(progress.currentInstruction?.streetName, equals('Quán Sứ'));
+    });
+
     test('updateProgress falls back to instruction distance when points are empty', () {
       const corrupted = [
         RouteInstruction(

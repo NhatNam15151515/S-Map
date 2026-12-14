@@ -4,6 +4,7 @@ export 'app_image.dart';
 export 'app_utils.dart';
 export 'circular_ema_filter.dart';
 export 'gps_kalman_filter.dart';
+export 'incremental_reroute_helper.dart';
 export 'douglas_peucker.dart';
 export 'map_camera_controller.dart';
 export 'map_drawing_route_manager.dart';

@@ -74,6 +74,40 @@ class TurnByTurnEngine implements ITurnByTurnEngine {
         .toInt();
     double distToNextMeters = 0.0;
 
+    // 0. Route Rejoin / Skip-Ahead: Nếu xe đang lệch khỏi chặng hiện tại (> 25m)
+    // nhưng đã tự đi tắt và nhập thẳng vào thân một chặng phía sau (<= 20m),
+    // tự động bắt tiếp chặng đó ngay lập tức mà không bị kẹt ở chặng cũ.
+    if (activeIndex < instructions.length - 1) {
+      final activeDistToPolyline = _distanceToInstructionPolyline(
+        currentLat,
+        currentLon,
+        instructions[activeIndex],
+      );
+      if (activeDistToPolyline != null && activeDistToPolyline > 25.0) {
+        int? rejoinIndex;
+        double bestRejoinDist = 20.0;
+        for (int k = activeIndex + 1; k < instructions.length; k++) {
+          final distK = _distanceToInstructionPolyline(
+            currentLat,
+            currentLon,
+            instructions[k],
+          );
+          if (distK != null &&
+              distK <= bestRejoinDist &&
+              distK + 5.0 < activeDistToPolyline) {
+            bestRejoinDist = distK;
+            rejoinIndex = k;
+          }
+        }
+        if (rejoinIndex != null) {
+          DLog.info(
+            '🔀 [TurnByTurnEngine] Rejoined ahead at instruction #$rejoinIndex: "${instructions[rejoinIndex].text}" (dist=${bestRejoinDist.toStringAsFixed(1)}m)',
+          );
+          activeIndex = rejoinIndex;
+        }
+      }
+    }
+
     // 1. Advance Logic: Chỉ chuyển sang chặng tiếp theo khi xe đã chạm tâm ngã rẽ
     // (< advanceThresholdMeters, mặc định 5m) HOẶC đã thực sự quẹo vào thân đoạn đường mới.
     while (activeIndex < instructions.length - 1) {
@@ -255,6 +289,25 @@ class TurnByTurnEngine implements ITurnByTurnEngine {
       );
     }
     return remaining;
+  }
+
+  /// Khoảng cách vuông góc (mét) từ tọa độ hiện tại đến thân polyline của [instruction].
+  double? _distanceToInstructionPolyline(
+    double currentLat,
+    double currentLon,
+    RouteInstruction instruction,
+  ) {
+    final points = instruction.points;
+    if (points.length < 2 || points.any((point) => !_isValidCoordinate(point))) {
+      return null;
+    }
+    final (_, distanceMeters, _, _) =
+        MapGeometryUtils.findClosestPointOnPolyline(
+      pLat: currentLat,
+      pLon: currentLon,
+      points: points,
+    );
+    return distanceMeters;
   }
 
   /// Xác định bằng hình học polyline xem xe đã thực sự quẹo qua [maneuverPoint]

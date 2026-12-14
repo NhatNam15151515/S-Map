@@ -32,13 +32,31 @@ class TripLegItem {
 
 /// Trích xuất và phân tích các chặng / con đường đã đi từ một [TripRecordModel]
 class TripLegExtractor {
-  /// Phân tích dữ liệu lộ trình thành danh sách các con đường/chặng đường đã đi
+  /// Phân tích dữ liệu lộ trình thành danh sách các con đường/chặng đường đã đi.
+  /// Ưu tiên sử dụng [TripRecordModel.streetLegs] đã ghi thực tế trong lúc chạy;
+  /// với chuyến đi cũ không có `streetLegs`, sử dụng [resolvedSegmentStreets] (nếu có).
   static List<TripLegItem> extractLegs(
     TripRecordModel trip, {
     String? customOrigin,
     String? customDestination,
     String? customStopped,
+    Map<int, String>? resolvedSegmentStreets,
   }) {
+    final recordedLegs = trip.streetLegs;
+    if (recordedLegs != null && recordedLegs.isNotEmpty) {
+      return [
+        for (int i = 0; i < recordedLegs.length; i++)
+          TripLegItem(
+            index: i + 1,
+            title: recordedLegs[i].streetName,
+            distanceMeters: recordedLegs[i].distanceMeters,
+            durationMs: recordedLegs[i].durationMs,
+            avgSpeedKmh: recordedLegs[i].avgSpeedKmh,
+            topSpeedKmh: recordedLegs[i].topSpeedKmh,
+          ),
+      ];
+    }
+
     final polyline = trip.polyline;
     final rawOrigin = (customOrigin != null && customOrigin.trim().isNotEmpty)
         ? customOrigin.trim()
@@ -125,8 +143,11 @@ class TripLegExtractor {
             : tr(LocaleKeys.stats_dashboard_detail_stopped_point);
         segTitle = '$destLabel: $actualEndPoint';
       } else {
-        segTitle = tr(LocaleKeys.stats_dashboard_detail_leg_street,
-            args: ['${i + 1}']);
+        final resolvedName = resolvedSegmentStreets?[i]?.trim();
+        segTitle = (resolvedName != null && resolvedName.isNotEmpty)
+            ? resolvedName
+            : tr(LocaleKeys.stats_dashboard_detail_leg_street,
+                args: ['${i + 1}']);
       }
 
       legs.add(
@@ -142,6 +163,32 @@ class TripLegExtractor {
     }
 
     return legs;
+  }
+
+  /// Trả về tọa độ trung điểm của các chặng giữa (index 1 .. length-2) để tra cứu tên đường
+  /// cho các chuyến đi cũ chưa lưu [TripRecordModel.streetLegs].
+  static Map<int, List<double>> extractMidpointsForUnnamedSegments(
+    TripRecordModel trip,
+  ) {
+    if (trip.streetLegs != null && trip.streetLegs!.isNotEmpty) {
+      return const {};
+    }
+    final polyline = trip.polyline;
+    if (polyline == null || polyline.length < 3 || trip.distanceMeters <= 50) {
+      return const {};
+    }
+    final splitIndices = _detectTurnIndices(polyline);
+    final segments = _buildSegments(polyline, splitIndices);
+    if (segments.length <= 2) return const {};
+
+    final midpoints = <int, List<double>>{};
+    for (int i = 1; i < segments.length - 1; i++) {
+      final seg = segments[i];
+      if (seg.isNotEmpty) {
+        midpoints[i] = seg[seg.length ~/ 2];
+      }
+    }
+    return midpoints;
   }
 
   /// Phát hiện các index có góc rẽ đáng kể trong polyline
