@@ -1136,6 +1136,62 @@ void main() {
       );
     });
 
+    test('Derived GPS speed unlocks auto-reroute even when OS sensor reports 0 km/h', () async {
+      const reroutedRoute = RouteResult(
+        isSuccess: true,
+        distance: 2000.0,
+        time: 240000,
+        points: [
+          [10.7760, 106.6970],
+          [10.7766, 106.7032],
+        ],
+      );
+      mockRoutingRepo.nextCalculateResult = reroutedRoute;
+
+      bloc.add(const StartNavigation(
+        initialRoute: sampleInitialRoute,
+        origin: origin,
+        destination: destination,
+        destinationName: 'Nhà hát Thành phố',
+      ));
+      await expectLater(
+        bloc.stream,
+        emits(predicate<NavigationState>((s) => s.status == NavigationStatus.navigating)),
+      );
+
+      final t0 = DateTime(2026, 1, 1, 18, 0, 0);
+      // 3 fix liên tiếp cách nhau ~20m/2s (~36 km/h) nhưng OS trả speed = 0.0 m/s
+      bloc.add(LocationUpdated(
+        latitude: 10.7755,
+        longitude: 106.6970,
+        speed: 0.0,
+        accuracy: 5.0,
+        timestamp: t0,
+      ));
+      bloc.add(LocationUpdated(
+        latitude: 10.7757,
+        longitude: 106.6970,
+        speed: 0.0,
+        accuracy: 5.0,
+        timestamp: t0.add(const Duration(seconds: 2)),
+      ));
+      bloc.add(LocationUpdated(
+        latitude: 10.7760,
+        longitude: 106.6970,
+        speed: 0.0,
+        accuracy: 5.0,
+        timestamp: t0.add(const Duration(seconds: 4)),
+      ));
+
+      await expectLater(
+        bloc.stream,
+        emitsThrough(predicate<NavigationState>((s) =>
+            s.status == NavigationStatus.navigating &&
+            s.currentRoute == reroutedRoute &&
+            s.rerouteCount == 1)),
+      );
+    });
+
     test('User arrival triggers auto-save of TripRecordModel with hasArrived=true', () async {
       bloc.add(const StartNavigation(
         initialRoute: sampleInitialRoute,

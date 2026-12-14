@@ -45,6 +45,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   int _requestGeneration = 0;
   DateTime? _lastRerouteTime;
   DateTime? _lastGpsTimestamp;
+  double? _prevFixLat;
+  double? _prevFixLon;
+  DateTime? _prevFixTime;
 
   /// Optional global default service resolvers set by the composition root
   static ILocationService? defaultLocationService;
@@ -186,6 +189,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
+    _prevFixLat = null;
+    _prevFixLon = null;
+    _prevFixTime = null;
     _metricsTracker.restoreFromSnapshot(snapshot);
 
     final progress = _trackingCoordinator
@@ -269,6 +275,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
+    _prevFixLat = null;
+    _prevFixLon = null;
+    _prevFixTime = null;
     _consecutiveOffRouteTicks = 0;
     _metricsTracker.reset();
     final initialProgress = _trackingCoordinator.initializeProgress(
@@ -353,16 +362,39 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     }
     if (timestamp != null) _lastGpsTimestamp = timestamp;
 
-    final speedKmh = event.speed != null
-        ? event.speed! * RoutingConstants.msToKmhFactor
-        : null;
-
     final accuracy = event.accuracy;
     final isAccuracyAcceptable =
         accuracy == null || accuracy <= RoutingConstants.maxGpsAccuracyMeters;
 
-    // Không đưa fix kém chính xác vào Kalman Filter: nếu correction bằng một
-    // mẫu nhiễu thì trạng thái lọc và map matching sẽ bị kéo lệch theo.
+    // Một số thiết bị Android trả speed = 0.0 m/s trong khu phố hẹp dù tọa độ GPS
+    // vẫn đang di chuyển. Tính vận tốc fallback Δs/Δt để không bị 0 km/h khóa chết reroute.
+    final nowTime = timestamp ?? DateTime.now();
+    double? effectiveSpeedMps = event.speed;
+    if (isAccuracyAcceptable &&
+        (effectiveSpeedMps == null || effectiveSpeedMps < 0.5) &&
+        _prevFixLat != null &&
+        _prevFixLon != null &&
+        _prevFixTime != null) {
+      final movedMeters = MapGeometryUtils.haversineDistanceMeters(
+        _prevFixLat!,
+        _prevFixLon!,
+        event.latitude,
+        event.longitude,
+      );
+      final dtSec = nowTime.difference(_prevFixTime!).inMicroseconds / 1e6;
+      if (movedMeters >= 2.5 && dtSec >= 0.3 && dtSec <= 15.0) {
+        final derivedMps = (movedMeters / dtSec).clamp(0.0, 35.0);
+        if (derivedMps >= _stationarySpeedMps) {
+          effectiveSpeedMps = derivedMps;
+        }
+      }
+    }
+
+    final speedKmh = effectiveSpeedMps != null
+        ? effectiveSpeedMps * RoutingConstants.msToKmhFactor
+        : null;
+
+    // Không đưa fix kém chính xác vào tracking / map matching
     if (!isAccuracyAcceptable) {
       emit(
         state.copyWith(
@@ -376,13 +408,17 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       return;
     }
 
+    _prevFixLat = event.latitude;
+    _prevFixLon = event.longitude;
+    _prevFixTime = nowTime;
+
     // Dùng trực tiếp tọa độ OS Fused (không qua Kalman tránh trễ pha ở ngã rẽ),
     // kết hợp Quy tắc 3 (Zero-Velocity Clamp) để khóa trôi GPS khi dừng đèn đỏ.
     double trackingLat = event.latitude;
     double trackingLon = event.longitude;
     double? effectiveHeading = event.heading;
-    if (event.speed != null &&
-        event.speed! < _stationarySpeedMps &&
+    if (effectiveSpeedMps != null &&
+        effectiveSpeedMps < _stationarySpeedMps &&
         state.currentLat != null &&
         state.currentLon != null) {
       final movedMeters = MapGeometryUtils.haversineDistanceMeters(
@@ -656,6 +692,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
+    _prevFixLat = null;
+    _prevFixLon = null;
+    _prevFixTime = null;
     _metricsTracker.reset();
     _consecutiveOffRouteTicks = 0;
     emit(const NavigationState());
@@ -904,6 +943,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _persistenceCoordinator.dispose();
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
+    _prevFixLat = null;
+    _prevFixLon = null;
+    _prevFixTime = null;
     _metricsTracker.reset();
     await _cancelGpsSubscription();
     // Safety: tắt wakelock khi bloc bị dispose
