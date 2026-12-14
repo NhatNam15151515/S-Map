@@ -546,7 +546,43 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     );
 
     try {
-      final newRoute = await _routingRepository.calculateRoute(
+      // Unified Incremental Rerouting: ưu tiên tính đoạn nối cục bộ vào điểm neo
+      // phía trước trên tuyến hiện tại rồi ghép phần đuôi có sẵn (áp dụng cho cả
+      // tuyến người dùng vẽ sẵn lẫn tuyến hệ thống tìm đường).
+      RouteResult? newRoute;
+      final existingRoute = state.currentRoute;
+      if (existingRoute != null) {
+        final anchor = IncrementalRerouteHelper.findRejoinAnchor(
+          currentRoute: existingRoute,
+          currentPosition: event.currentPosition,
+          currentInstructionIndex: state.currentInstructionIndex,
+        );
+        if (anchor != null) {
+          DLog.info(
+            '🧩 [NavigationBloc] Incremental reroute to anchor #${anchor.instructionIndex} (${anchor.targetPoint.lat.toStringAsFixed(5)}, ${anchor.targetPoint.lon.toStringAsFixed(5)}) — keeping ${(anchor.remainingTailDistanceMeters / 1000).toStringAsFixed(2)}km tail',
+          );
+          final bridgeRoute = await _routingRepository.calculateRoute(
+            fromLat: event.currentPosition.lat,
+            fromLon: event.currentPosition.lon,
+            toLat: anchor.targetPoint.lat,
+            toLon: anchor.targetPoint.lon,
+            vehicleProfile: state.profile,
+          );
+          if (isClosed || emit.isDone || generation != _requestGeneration) {
+            return;
+          }
+          if (bridgeRoute.isSuccess && bridgeRoute.hasPoints) {
+            newRoute = IncrementalRerouteHelper.stitchRoute(
+              bridgeRoute: bridgeRoute,
+              originalRoute: existingRoute,
+              anchor: anchor,
+            );
+          }
+        }
+      }
+
+      // Fallback an toàn về tính toàn tuyến tới đích nếu không có điểm neo hợp lý
+      newRoute ??= await _routingRepository.calculateRoute(
         fromLat: event.currentPosition.lat,
         fromLon: event.currentPosition.lon,
         toLat: state.destination!.lat,
