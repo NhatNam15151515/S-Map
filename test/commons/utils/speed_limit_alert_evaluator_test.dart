@@ -10,6 +10,8 @@ NavigationState _buildNavState({
   double? currentSpeedKmh,
   double distanceToNext = 100.0,
   int currentIndex = 0,
+  int nextSign = 2,
+  String? nextRoadEnvironment,
 }) {
   final instructions = <RouteInstruction>[
     RouteInstruction(
@@ -26,9 +28,10 @@ NavigationState _buildNavState({
       streetName: 'Đường B',
       distance: 200,
       time: 20000,
-      sign: 2,
+      sign: nextSign,
       points: const [[10.79, 106.64], [10.79, 106.65]],
       maxSpeedKmh: nextLimit,
+      roadEnvironment: nextRoadEnvironment,
     ),
   ];
 
@@ -139,6 +142,44 @@ void main() {
       );
       expect(warn3, isNotNull);
       expect(warn3!.type, SpeedLimitAlertType.overSpeed);
+    });
+
+    test('triggers upcoming road warning signs (tunnel, roundabout, sharp turn, u-turn)',
+        () {
+      final evaluator = SpeedLimitAlertEvaluator();
+      final t0 = DateTime(2026, 12, 14, 10, 0, 0);
+
+      final tunnelState = _buildNavState(
+        distanceToNext: 50,
+        nextRoadEnvironment: 'TUNNEL',
+      );
+      expect(
+        SpeedLimitAlertEvaluator.resolveUpcomingRoadSign(tunnelState),
+        SpeedLimitAlertType.tunnel,
+      );
+      final tunnelAlert = evaluator.evaluate(tunnelState, now: t0);
+      expect(tunnelAlert?.type, SpeedLimitAlertType.tunnel);
+      // Same segment does not repeat
+      expect(evaluator.evaluate(tunnelState, now: t0), isNull);
+
+      expect(
+        SpeedLimitAlertEvaluator.resolveUpcomingRoadSign(
+          _buildNavState(distanceToNext: 60, nextSign: 6),
+        ),
+        SpeedLimitAlertType.roundabout,
+      );
+      expect(
+        SpeedLimitAlertEvaluator.resolveUpcomingRoadSign(
+          _buildNavState(distanceToNext: 40, nextSign: -3),
+        ),
+        SpeedLimitAlertType.sharpTurnLeft,
+      );
+      expect(
+        SpeedLimitAlertEvaluator.resolveUpcomingRoadSign(
+          _buildNavState(distanceToNext: 40, nextSign: -8),
+        ),
+        SpeedLimitAlertType.uTurn,
+      );
     });
   });
 

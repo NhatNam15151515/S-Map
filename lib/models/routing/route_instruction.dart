@@ -62,6 +62,9 @@ class RouteInstruction extends Equatable {
   /// `null` nếu đường không có tag maxspeed trong dữ liệu OSM.
   final double? maxSpeedKmh;
 
+  /// Môi trường đường đặc biệt từ GraphHopper (`TUNNEL`, `BRIDGE`, `FERRY`).
+  final String? roadEnvironment;
+
   const RouteInstruction({
     required this.text,
     required this.streetName,
@@ -70,6 +73,7 @@ class RouteInstruction extends Equatable {
     required this.sign,
     required this.points,
     this.maxSpeedKmh,
+    this.roadEnvironment,
   });
 
   /// Kiểu hành động chỉ dẫn tương ứng theo mã sign
@@ -101,6 +105,7 @@ class RouteInstruction extends Equatable {
       sign: (map['sign'] as num?)?.toInt() ?? 0,
       points: parsedPoints,
       maxSpeedKmh: (map['maxSpeedKmh'] as num?)?.toDouble(),
+      roadEnvironment: map['roadEnvironment'] as String?,
     );
   }
 
@@ -112,8 +117,18 @@ class RouteInstruction extends Equatable {
         'sign': sign,
         'points': points,
         'maxSpeedKmh': maxSpeedKmh,
+        'roadEnvironment': roadEnvironment,
       };
 
   @override
-  List<Object?> get props => [text, streetName, distance, time, sign, points, maxSpeedKmh];
+  List<Object?> get props => [
+        text,
+        streetName,
+        distance,
+        time,
+        sign,
+        points,
+        maxSpeedKmh,
+        roadEnvironment,
+      ];
 }

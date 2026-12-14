@@ -159,26 +159,43 @@ class VoiceGuidanceService {
       }
     }
 
-    // 5. Nhắc trước đoạn giới hạn tốc độ (5-10-20m) & cảnh báo vượt tốc (4-5 km/h)
+    // 5. Nhắc giới hạn tốc độ (5-10-20m), cảnh báo vượt tốc (4-5 km/h) & biển báo phía trước
     if (_speedAlertEnabled) {
       final alert = _speedAlertEvaluator.evaluate(current);
       if (alert != null) {
         switch (alert.type) {
           case SpeedLimitAlertType.overSpeed:
-            _speak(
-              VoiceInstructionBuilder.buildOverSpeedWarning(
-                limitKmh: alert.limitKmh,
-              ),
-              bypassCooldown: true,
-            );
+            if (alert.limitKmh != null) {
+              _speak(
+                VoiceInstructionBuilder.buildOverSpeedWarning(
+                  limitKmh: alert.limitKmh!,
+                ),
+                bypassCooldown: true,
+              );
+            }
             break;
           case SpeedLimitAlertType.upcomingLimit:
-            _speak(
-              VoiceInstructionBuilder.buildUpcomingSpeedLimit(
-                limitKmh: alert.limitKmh,
-                distanceMeters: alert.distanceMeters ?? 20.0,
-              ),
+            if (alert.limitKmh != null) {
+              _speak(
+                VoiceInstructionBuilder.buildUpcomingSpeedLimit(
+                  limitKmh: alert.limitKmh!,
+                  distanceMeters: alert.distanceMeters ?? 20.0,
+                ),
+              );
+            }
+            break;
+          case SpeedLimitAlertType.tunnel:
+          case SpeedLimitAlertType.ferry:
+          case SpeedLimitAlertType.roundabout:
+          case SpeedLimitAlertType.sharpTurnLeft:
+          case SpeedLimitAlertType.sharpTurnRight:
+          case SpeedLimitAlertType.uTurn:
+            final msg = VoiceInstructionBuilder.buildRoadSignWarning(
+              signKey: alert.type.name,
             );
+            if (msg.isNotEmpty) {
+              _speak(msg);
+            }
             break;
         }
       }

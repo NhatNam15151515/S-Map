@@ -80,8 +80,8 @@ class SettingsScreen extends StatelessWidget with AppMixin {
                 const SettingsDivider(),
                 SettingsItemTile(
                   icon: Icons.speed_rounded,
-                  title: 'Cảnh báo tốc độ (Giọng nói)',
-                  subtitle: 'Nhắc trước 5–20m & cảnh báo khi vượt 4–5 km/h',
+                  title: 'Cảnh báo tốc độ & biển báo',
+                  subtitle: 'Giọng nói nhắc biển tốc độ, cua gấp, vòng xuyến, hầm',
                   onTap: () => context
                       .read<AppCubit>()
                       .toggleSpeedAlertVoice(!speedAlertVoiceEnabled),

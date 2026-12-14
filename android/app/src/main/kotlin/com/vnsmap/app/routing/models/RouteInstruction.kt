@@ -7,7 +7,8 @@ data class RouteInstruction(
     val time: Long,
     val sign: Int,
     val points: List<List<Double>>,
-    val maxSpeedKmh: Double? = null
+    val maxSpeedKmh: Double? = null,
+    val roadEnvironment: String? = null
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "text" to text,
@@ -16,6 +17,7 @@ data class RouteInstruction(
         "time" to time,
         "sign" to sign,
         "points" to points,
-        "maxSpeedKmh" to maxSpeedKmh
+        "maxSpeedKmh" to maxSpeedKmh,
+        "roadEnvironment" to roadEnvironment
     )
 }

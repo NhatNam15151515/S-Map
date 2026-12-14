@@ -31,15 +31,25 @@ class NavigationSpeedometer extends StatelessWidget {
       buildWhen: (prev, curr) =>
           prev.currentSpeedKmh != curr.currentSpeedKmh ||
           prev.currentInstruction?.maxSpeedKmh !=
-              curr.currentInstruction?.maxSpeedKmh,
+              curr.currentInstruction?.maxSpeedKmh ||
+          prev.distanceToNextInstruction != curr.distanceToNextInstruction ||
+          prev.nextInstruction != curr.nextInstruction,
       builder: (context, state) {
         final speedStr = RouteFormatHelper.formatSpeed(state.currentSpeedKmh);
         final speedLimit = state.currentSpeedLimit;
         final isOverSpeed = state.isOverSpeedLimit;
+        final upcomingSign =
+            SpeedLimitAlertEvaluator.resolveUpcomingRoadSign(state);
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Biển báo cảnh báo nguy hiểm phía trước (cua gấp, vòng xuyến, hầm, phà, quay đầu)
+            if (upcomingSign != null) ...[
+              _RoadWarningSignBadge(type: upcomingSign),
+              const SizedBox(height: 6),
+            ],
+
             // Speed Limit Badge — biển báo tốc độ tối đa (chỉ hiện khi có data)
             if (speedLimit != null) ...[
               _SpeedLimitBadge(speedLimit: speedLimit),
@@ -141,6 +151,63 @@ class _SpeedLimitBadge extends StatelessWidget {
             fontWeight: FontWeight.w800,
             height: 1.0,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Biển báo cảnh báo giao thông hình tròn nền vàng viền đỏ chuẩn Việt Nam
+/// (hiện khi sắp tới cua gấp, vòng xuyến, điểm quay đầu, đường hầm, bến phà).
+class _RoadWarningSignBadge extends StatelessWidget {
+  final SpeedLimitAlertType type;
+
+  const _RoadWarningSignBadge({required this.type});
+
+  IconData get _icon {
+    switch (type) {
+      case SpeedLimitAlertType.sharpTurnLeft:
+        return Icons.turn_sharp_left_rounded;
+      case SpeedLimitAlertType.sharpTurnRight:
+        return Icons.turn_sharp_right_rounded;
+      case SpeedLimitAlertType.roundabout:
+        return Icons.roundabout_right_rounded;
+      case SpeedLimitAlertType.uTurn:
+        return Icons.u_turn_left_rounded;
+      case SpeedLimitAlertType.tunnel:
+        return Icons.highlight_rounded;
+      case SpeedLimitAlertType.ferry:
+        return Icons.directions_boat_rounded;
+      default:
+        return Icons.warning_amber_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: NavigationSpeedometer.speedLimitBadgeSize,
+      height: NavigationSpeedometer.speedLimitBadgeSize,
+      decoration: BoxDecoration(
+        color: AppColors.butteredPopcorn,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: AppColors.heroicRed,
+          width: 3.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.black.withAlpha(45),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Center(
+        child: Icon(
+          _icon,
+          size: 20,
+          color: AppColors.black,
         ),
       ),
     );
