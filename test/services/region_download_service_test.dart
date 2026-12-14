@@ -64,7 +64,7 @@ class FakeHttpClient implements HttpClient {
     this.statusCode = HttpStatus.ok,
     this.chunkDelay = Duration.zero,
     String releaseManifest =
-        '{"region":"vietnam","version":"1.3.0","package":{"size_bytes":1234,"download_url":"https://example.com/vietnam.zip"}}',
+        '{"region":"vietnam","version":"1.4.0","package":{"size_bytes":1234,"download_url":"https://example.com/vietnam.zip"}}',
   }) : releaseManifestBytes = Uint8List.fromList(releaseManifest.codeUnits);
 
   @override
@@ -85,16 +85,32 @@ class FakeHttpClient implements HttpClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeHttpHeaders implements HttpHeaders {
+  final Map<String, List<String>> _headers = {};
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    _headers[name.toLowerCase()] = [value.toString()];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class FakeHttpClientRequest implements HttpClientRequest {
   final Uint8List responseBytes;
   final int statusCode;
   final Duration chunkDelay;
+  final HttpHeaders _headers = _FakeHttpHeaders();
 
   FakeHttpClientRequest({
     required this.responseBytes,
     required this.statusCode,
     this.chunkDelay = Duration.zero,
   });
+
+  @override
+  HttpHeaders get headers => _headers;
 
   @override
   Future<HttpClientResponse> close() async {
@@ -242,7 +258,7 @@ void main() {
       final savedData = fakeBox.get('vietnam');
       expect(savedData, isNotNull);
       expect(savedData['status'], equals(RegionDownloadStatus.downloaded.name));
-      expect(savedData['localVersion'], equals('1.3.0'));
+      expect(savedData['localVersion'], equals('1.4.0'));
 
       final downloaded = await service.getDownloadedRegions();
       expect(downloaded.length, 1);
@@ -374,7 +390,7 @@ void main() {
       final region = await service.checkRegionVersion('vietnam');
       expect(region, isNotNull);
       expect(region!.name, contains('Việt Nam'));
-      expect(region.version, equals('1.3.0'));
+      expect(region.version, equals('1.4.0'));
       expect(region.sizeBytes, equals(1234));
       expect(region.downloadUrl, equals('https://example.com/vietnam.zip'));
 

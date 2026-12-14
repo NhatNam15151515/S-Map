@@ -25,6 +25,8 @@ mixin MapLayerStyleLifecycle<T extends StatefulWidget> on State<T>, AppMixin {
   RoutePreviewCubit get routePreviewCubit;
 
   String? lastAppliedMapStyle;
+  bool _isApplyingStyle = false;
+  String? _pendingMapStyle;
 
   /// Cờ theo dõi route đã render trong navigation (tránh re-draw không cần thiết)
   RouteResult? renderedNavRoute;
@@ -35,12 +37,31 @@ mixin MapLayerStyleLifecycle<T extends StatefulWidget> on State<T>, AppMixin {
     final controller = mapController;
     if (controller == null) return;
 
-    lastAppliedMapStyle = styleString;
+    if (_isApplyingStyle) {
+      _pendingMapStyle = styleString;
+      return;
+    }
+
+    _isApplyingStyle = true;
+    String? nextStyle = styleString;
     try {
-      await controller.setStyle(styleString);
-    } catch (error, stack) {
-      lastAppliedMapStyle = null;
-      DLog.warning('⚠️ [Map] Không thể áp dụng style bản đồ: $error', stack);
+      while (nextStyle != null && mounted) {
+        final target = nextStyle;
+        _pendingMapStyle = null;
+        if (target == lastAppliedMapStyle) break;
+
+        lastAppliedMapStyle = target;
+        try {
+          await controller.setStyle(target);
+        } catch (error, stack) {
+          lastAppliedMapStyle = null;
+          DLog.warning(
+              '⚠️ [Map] Không thể áp dụng style bản đồ: $error', stack);
+        }
+        nextStyle = _pendingMapStyle;
+      }
+    } finally {
+      _isApplyingStyle = false;
     }
   }
 
@@ -78,7 +99,7 @@ mixin MapLayerStyleLifecycle<T extends StatefulWidget> on State<T>, AppMixin {
         previewState.routeResult != null &&
         previewState.origin != null &&
         previewState.destination != null) {
-      routeManager.drawRoute(
+      await routeManager.drawRoute(
         controller: mapController,
         routeResult: previewState.routeResult!,
         origin: previewState.origin!,
@@ -93,14 +114,16 @@ mixin MapLayerStyleLifecycle<T extends StatefulWidget> on State<T>, AppMixin {
         navState.currentRoute != null &&
         navState.origin != null &&
         navState.destination != null) {
-      routeManager.drawRoute(
+      await routeManager.drawRoute(
         controller: mapController,
         routeResult: navState.currentRoute!,
         origin: navState.origin!,
         destination: navState.destination!,
         destinationName: navState.destinationName,
       );
-      renderedNavRoute = navState.currentRoute;
+      if (mounted) {
+        renderedNavRoute = navState.currentRoute;
+      }
     }
   }
 

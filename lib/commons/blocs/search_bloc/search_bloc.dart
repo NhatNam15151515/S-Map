@@ -130,11 +130,11 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
         'elapsed=${searchTimer.elapsedMilliseconds}ms',
       );
 
-      // Khi có POI, UI ưu tiên render danh sách POI và không dùng keyword
-      // suggestions. Tránh chạy thêm một truy vấn FTS ở mỗi phím gõ.
+      // Tránh chạy thêm một truy vấn FTS ở mỗi phím gõ khi đã có POI;
+      // tái sử dụng tên POI đã tìm được làm gợi ý bổ sung cho lịch sử.
       final dbSuggestions = results.isEmpty
           ? await _poiRepository.getSuggestions(query, limit: 10)
-          : const <String>[];
+          : results.map((poi) => poi.name).toList(growable: false);
 
       // Đảm bảo kết quả phản hồi khớp với query hiện tại, tránh race condition
       if (state.query != query ||
@@ -254,7 +254,25 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
         limit: 50,
       );
 
-      // Tự động lưu vào Recent Searches
+      // Emit kết quả offline ngay lập tức, không để UI chờ Firestore timeout
+      final immediateRecents = <String>[
+        cleanQuery,
+        ...state.recentSearches.where(
+          (item) => item.toLowerCase() != cleanQuery.toLowerCase(),
+        ),
+      ].take(20).toList();
+
+      emit(
+        state.copyWith(
+          status: SearchStatus.success,
+          results: sortedResults,
+          recentSearches: immediateRecents,
+          submitCompleted: event.returnResults,
+          clearError: true,
+        ),
+      );
+
+      // Lưu và đồng bộ lịch sử tìm kiếm ở nền sau khi đã hiển thị kết quả
       await _recentSearchService.addRecentSearch(cleanQuery);
       final updatedSearchData = await Future.wait([
         _recentSearchService.getRecentSearches(),
@@ -270,11 +288,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
 
       emit(
         state.copyWith(
-          status: SearchStatus.success,
-          results: sortedResults,
           recentSearches: updatedSearchData[0],
-          submitCompleted: event.returnResults,
-          clearError: true,
         ),
       );
     } catch (e) {

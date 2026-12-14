@@ -97,8 +97,9 @@ void main() async {
 
   try {
     if (Firebase.apps.isNotEmpty) {
-      await FirebaseMessagingService.instance.init();
-      await RemoteConfigService().initialize();
+      // Khởi tạo FCM và Remote Config chạy nền để không block runApp() khi thiết bị offline
+      unawaited(FirebaseMessagingService.instance.init());
+      unawaited(RemoteConfigService().initialize());
       FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(kReleaseMode && Flavor.instance.isProd);
       FlutterError.onError = (errorDetails) {
         FirebaseCrashlytics.instance.recordFlutterError(errorDetails);

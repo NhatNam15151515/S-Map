@@ -1,14 +1,45 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:s_map/commons/log/log.dart';
 import 'package:s_map/interfaces/interfaces.dart';
 import 'package:s_map/models/models.dart';
+import 'package:s_map/search_engine/trie_index.dart';
+import 'package:s_map/services/poi_database_service.dart';
 import 'package:s_map/services/search_cache_service.dart';
+
+/// Top-level helper để giải nén file ZIP trên Worker Isolate (chống ANR trên UI thread).
+int _extractZipInIsolate(Map<String, String> params) {
+  final zipPath = params['zipPath']!;
+  final stagingPath = params['stagingPath']!;
+  final inputStream = InputFileStream(zipPath);
+  try {
+    final archive = ZipDecoder().decodeStream(inputStream);
+    var extractedFiles = 0;
+    for (final file in archive) {
+      final filename = p.basename(file.name);
+      if (file.isFile && filename.isNotEmpty) {
+        final outFile = File(p.join(stagingPath, filename));
+        final outputStream = OutputFileStream(outFile.path);
+        try {
+          file.writeContent(outputStream);
+        } finally {
+          outputStream.closeSync();
+        }
+        extractedFiles++;
+      }
+    }
+    return extractedFiles;
+  } finally {
+    inputStream.closeSync();
+  }
+}
 
 // Backward compatibility alias
 typedef RegionDownloadService = IRegionDownloadService;
@@ -22,6 +53,7 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
   final HttpClient? _customHttpClient;
   final String? _customBaseDir;
   final Map<String, bool> _cancellationMap = {};
+  final Map<String, HttpClient> _activeClients = {};
   final Map<String, RegionModel> _latestRemoteRegions = {};
   Box<dynamic>? _box;
 
@@ -271,6 +303,9 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
 
     final bool ownsClient = _customHttpClient == null;
     final client = _customHttpClient ?? HttpClient();
+    if (ownsClient) {
+      _activeClients[region.id] = client;
+    }
     client.connectionTimeout = const Duration(seconds: 15);
     const Duration requestTimeout = Duration(seconds: 60);
     const Duration receiveTimeout = Duration(minutes: 10);
@@ -280,9 +315,9 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
     bool stagingPromoted = false;
     bool preservePartialDownload = false;
 
-    // Tự động kiểm tra local server (USB qua ADB reverse hoặc mạng LAN) để tải tốc độ cao
+    // Chỉ probe local dev server khi chạy Debug mode (tránh MITM & delay trên bản Release)
     String url = customDownloadUrl ?? region.downloadUrl;
-    if (customDownloadUrl == null) {
+    if (kDebugMode && customDownloadUrl == null) {
       final localProbeCandidates = [
         'http://127.0.0.1:8080/${region.id}.zip',
         'http://10.0.2.2:8080/${region.id}.zip',
@@ -408,6 +443,9 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
           DLog.warning(
               '⚠️ [RegionDownloadService] Mất kết nối khi tải ${region.id} ở lần $attempt/$maxDownloadAttempts; sẽ tiếp tục từ ${tempZipFile.existsSync() ? tempZipFile.lengthSync() : 0} bytes');
           await Future<void>.delayed(Duration(seconds: attempt * 2));
+          if (_cancellationMap[region.id] == true) {
+            throw const DownloadCancelledException();
+          }
         }
       }
 
@@ -433,40 +471,27 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
       }
       stagingDir.createSync(recursive: true);
 
-      final inputStream = InputFileStream(tempZipFile.path);
-      final archive = ZipDecoder().decodeStream(inputStream);
+      // Giải nén trên Worker Isolate để không đóng băng UI thread / gây Android ANR
+      final extractedFiles = await Isolate.run(
+        () => _extractZipInIsolate({
+          'zipPath': tempZipFile.path,
+          'stagingPath': stagingDir.path,
+        }),
+      );
 
-      int extractedFiles = 0;
-      final totalFiles = archive.length;
-
-      for (final file in archive) {
-        if (_cancellationMap[region.id] == true) {
-          inputStream.close();
-          if (stagingDir.existsSync()) stagingDir.deleteSync(recursive: true);
-          if (tempZipFile.existsSync()) tempZipFile.deleteSync();
-          throw const DownloadCancelledException();
-        }
-
-        final filename = p.basename(file.name);
-        if (file.isFile) {
-          final outFile = File(p.join(stagingDir.path, filename));
-          final outputStream = OutputFileStream(outFile.path);
-          file.writeContent(outputStream);
-          outputStream.closeSync();
-        }
-        extractedFiles++;
-        final extractProgress = totalFiles > 0
-            ? (0.75 + (extractedFiles / totalFiles) * 0.23).clamp(0.75, 0.98)
-            : 0.9;
-
-        if (extractProgress - lastEmittedProgress >= 0.01) {
-          lastEmittedProgress = extractProgress;
-          yield extractProgress;
-          onProgress?.call(extractProgress);
-        }
+      if (_cancellationMap[region.id] == true) {
+        if (stagingDir.existsSync()) stagingDir.deleteSync(recursive: true);
+        if (tempZipFile.existsSync()) tempZipFile.deleteSync();
+        throw const DownloadCancelledException();
       }
 
-      inputStream.close();
+      if (extractedFiles <= 0) {
+        throw const FormatException('Extracted archive is empty');
+      }
+
+      lastEmittedProgress = 0.95;
+      yield 0.95;
+      onProgress?.call(0.95);
 
       if (tempZipFile.existsSync()) {
         try {
@@ -480,6 +505,11 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
           }
         }
       }
+
+      // Đóng handle SQLite cũ trước khi swap thư mục region để tránh Stale Handle / SQLITE_IOERR
+      try {
+        await PoiDatabaseServiceImpl.instance.close();
+      } catch (_) {}
 
       // Hoán đổi stagingDir vào targetDir nguyên tử có backup phục hồi
       final backupDir = Directory('${targetDir.path}.backup');
@@ -514,6 +544,7 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
       await box.put(region.id, updatedRegion.toMap());
       metadataCommitted = true;
       SearchCacheService.instance.clear();
+      TrieIndex.clearCache();
 
       // Chỉ xóa backup sau khi metadata đã lưu vào Hive thành công
       if (backupDir.existsSync()) {
@@ -611,6 +642,9 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
           stagingDir.deleteSync(recursive: true);
         } catch (_) {}
       }
+      if (identical(_activeClients[region.id], client)) {
+        _activeClients.remove(region.id);
+      }
       _cancellationMap.remove(region.id);
     }
   }
@@ -618,19 +652,33 @@ class RegionDownloadServiceImpl implements IRegionDownloadService {
   @override
   Future<void> cancelDownload(String regionId) async {
     _cancellationMap[regionId] = true;
+    final activeClient = _activeClients.remove(regionId);
+    if (activeClient != null) {
+      try {
+        activeClient.close(force: true);
+      } catch (_) {}
+    }
   }
 
   @override
   Future<void> deleteRegion(String regionId) async {
     try {
+      await cancelDownload(regionId);
+      try {
+        await PoiDatabaseServiceImpl.instance.close();
+      } catch (_) {}
+
       final regionsBaseDir = await _getRegionsStorageDirectory();
       final targetDir = Directory(p.join(regionsBaseDir, regionId));
       if (targetDir.existsSync()) {
         targetDir.deleteSync(recursive: true);
       }
+      await cleanupStaleTempFiles(regionId);
 
       final box = await _getBox();
       await box.delete(regionId);
+      SearchCacheService.instance.clear();
+      TrieIndex.clearCache();
       DLog.info('🗑️ [RegionDownloadService] Đã xóa thành công vùng $regionId');
     } catch (e) {
       DLog.error('❌ [RegionDownloadService] Lỗi xóa vùng $regionId: $e');

@@ -72,12 +72,26 @@ class TrieIndex {
     return Isolate.run(() => TrieIndex.fromBytes(bytes));
   }
 
-  static Future<TrieIndex?> tryLoadAsset(String assetPath) async {
-    try {
-      return await loadAsset(assetPath);
-    } catch (_) {
-      return null;
-    }
+  static final Map<String, Future<TrieIndex?>> _assetCache = {};
+
+  static void clearCache() {
+    _assetCache.clear();
+  }
+
+  static Future<TrieIndex?> tryLoadAsset(String assetPath) {
+    final existing = _assetCache[assetPath];
+    if (existing != null) return existing;
+
+    final future = () async {
+      try {
+        return await loadAsset(assetPath);
+      } catch (_) {
+        _assetCache.remove(assetPath);
+        return null;
+      }
+    }();
+    _assetCache[assetPath] = future;
+    return future;
   }
 
   List<int> prefixSearch(String prefix, {int limit = 10}) => _trie

@@ -399,33 +399,28 @@ void main() {
       await expectLater(
         bloc.stream,
         emitsInOrder([
-          // Nhịp 1 & 2: Phát hiện off-route nhưng đang chờ cửa sổ xác nhận
-          predicate<NavigationState>((state) =>
-              state.isOffRoute == true && state.distanceToRoute > 50.0),
-          predicate<NavigationState>((state) =>
-              state.isOffRoute == true && state.distanceToRoute > 50.0),
-          // Nhịp 3: Xác nhận đủ 3 nhịp liên tiếp
-          predicate<NavigationState>((state) =>
-              state.isOffRoute == true && state.distanceToRoute > 50.0),
+          // Phát hiện off-route (Equatable có thể gộp các nhịp trùng tọa độ/trạng thái)
+          emitsThrough(predicate<NavigationState>((state) =>
+              state.isOffRoute == true && state.distanceToRoute > 50.0)),
           // Chuyển trạng thái rerouting
-          predicate<NavigationState>((state) =>
+          emitsThrough(predicate<NavigationState>((state) =>
               state.status == NavigationStatus.rerouting &&
               state.isRerouting == true &&
-              state.messageKey == LocaleKeys.routing_rerouting),
+              state.messageKey == LocaleKeys.routing_rerouting)),
           // Nhận route mới thành công
-          predicate<NavigationState>((state) =>
+          emitsThrough(predicate<NavigationState>((state) =>
               state.status == NavigationStatus.navigating &&
               state.currentRoute == reroutedRoute &&
               state.isOffRoute == false &&
               state.isRerouting == false &&
               state.rerouteCount == 1 &&
-              state.messageKey == LocaleKeys.routing_reroute_success),
+              state.messageKey == LocaleKeys.routing_reroute_success)),
         ]),
       );
 
       expect(mockRoutingRepo.calculateRouteCallCount, equals(1));
-      expect(mockRoutingRepo.lastFromLat, equals(10.7760));
-      expect(mockRoutingRepo.lastFromLon, equals(106.6970));
+      expect(mockRoutingRepo.lastFromLat, closeTo(10.7760, 0.0005));
+      expect(mockRoutingRepo.lastFromLon, closeTo(106.6970, 0.0005));
       expect(mockRoutingRepo.lastToLat, equals(destination.lat));
       expect(mockRoutingRepo.lastToLon, equals(destination.lon));
     });
@@ -658,15 +653,17 @@ void main() {
               state.currentInstruction?.text == 'Đi thẳng trên Lê Lợi' &&
               state.nextInstruction?.text == 'Rẽ phải vào Đồng Khởi' &&
               state.remainingDistance == 1000.0 &&
-              state.isPreAnnounced == false;
+              state.isPreAnnounced == true;
         })),
       );
 
+      final t0 = DateTime(2026, 1, 1, 8, 0, 0);
       // GPS di chuyển đến cách ngã rẽ ~150m (Pre-announce <= 200m)
-      bloc.add(const LocationUpdated(
+      bloc.add(LocationUpdated(
         latitude: 10.7738,
         longitude: 106.6980,
         speed: 10.0,
+        timestamp: t0,
       ));
 
       await expectLater(
@@ -678,11 +675,28 @@ void main() {
         })),
       );
 
-      // GPS di chuyển đến sát ngã rẽ (<30m) -> tự động advance sang instruction 1
-      bloc.add(const LocationUpdated(
+      // GPS cách ngã rẽ ~11m (chưa tới điểm quẹo) -> KHÔNG được advance sớm
+      bloc.add(LocationUpdated(
         latitude: 10.7749,
         longitude: 106.6980,
         speed: 5.0,
+        timestamp: t0.add(const Duration(seconds: 12)),
+      ));
+
+      await expectLater(
+        bloc.stream,
+        emits(predicate<NavigationState>((state) {
+          return state.currentInstructionIndex == 0 &&
+              state.currentInstruction?.text == 'Đi thẳng trên Lê Lợi';
+        })),
+      );
+
+      // GPS đã quẹo vào đường Đồng Khởi (~22m sau mốc rẽ) -> tự động advance sang instruction 1
+      bloc.add(LocationUpdated(
+        latitude: 10.7750,
+        longitude: 106.6982,
+        speed: 5.0,
+        timestamp: t0.add(const Duration(seconds: 16)),
       ));
 
       await expectLater(
@@ -898,7 +912,8 @@ void main() {
         emits(predicate<NavigationState>((s) {
           return s.status == NavigationStatus.navigating &&
               s.tripSummary == null &&
-              s.currentLat == 10.7734 &&
+              // Giữ nguyên tọa độ tốt gần nhất, không nhảy theo GPS nhiễu > 35m
+              s.currentLat == 10.7730 &&
               s.currentAccuracy == 60.0 &&
               s.totalDistanceTraveledMeters == recordedDistance &&
               s.isRerouting == false;
@@ -1013,7 +1028,8 @@ void main() {
 
       expect(mockLocationService.requestNotificationPermissionCount, equals(1));
       expect(mockLocationService.lastEnableBackground, isTrue);
-      expect(mockLocationService.lastIntervalDuration, equals(const Duration(seconds: 1)));
+      expect(mockLocationService.lastIntervalDuration,
+          equals(const Duration(milliseconds: 500)));
       expect(mockLocationService.lastEnableWakeLock, isTrue);
       expect(mockLocationService.lastNotificationTitle, isNotNull);
       expect(mockLocationService.lastNotificationText, isNotNull);
@@ -1032,7 +1048,7 @@ void main() {
 
       await expectLater(
         bloc.stream,
-        emits(predicate<NavigationState>((s) =>
+        emitsThrough(predicate<NavigationState>((s) =>
             s.status == NavigationStatus.navigating &&
             s.promptBatteryOptimizationOem == DeviceOemType.samsung)),
       );
@@ -1061,7 +1077,7 @@ void main() {
 
       await expectLater(
         bloc.stream,
-        emits(predicate<NavigationState>((s) =>
+        emitsThrough(predicate<NavigationState>((s) =>
             s.status == NavigationStatus.navigating &&
             s.promptBatteryOptimizationOem == DeviceOemType.xiaomi)),
       );

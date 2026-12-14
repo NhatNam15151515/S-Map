@@ -8,9 +8,11 @@ class DefaultTheme extends AppStyle {
   @override
   ColorScheme get colorScheme => const ColorScheme(
         brightness: Brightness.light,
-        primary: AppColors.sMapTeal,
+        primary: AppColors.googleBlue,
         onPrimary: AppColors.white,
-        secondary: AppColors.sMapDarkTeal,
+        primaryContainer: AppColors.googleBlueContainer,
+        onPrimaryContainer: AppColors.googleBlue,
+        secondary: AppColors.navManeuverBg,
         onSecondary: AppColors.white,
         error: AppColors.googleRed,
         onError: AppColors.white,

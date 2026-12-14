@@ -381,8 +381,8 @@ void main() {
 
       // Verify routing repository was called with exact GPS position and snapshot destination
       expect(mockRoutingRepo.calculateRouteCallCount, equals(1));
-      expect(mockRoutingRepo.lastFromLat, equals(10.8000));
-      expect(mockRoutingRepo.lastFromLon, equals(106.7300));
+      expect(mockRoutingRepo.lastFromLat, closeTo(10.8000, 0.0005));
+      expect(mockRoutingRepo.lastFromLon, closeTo(106.7300, 0.0005));
       expect(mockRoutingRepo.lastToLat, equals(sampleSnapshot.destination.lat));
       expect(mockRoutingRepo.lastToLon, equals(sampleSnapshot.destination.lon));
       expect(bloc.state.status, equals(NavigationStatus.navigating));

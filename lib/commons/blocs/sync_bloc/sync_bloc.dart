@@ -43,6 +43,29 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     _initQueueWatcher();
   }
 
+  Timer? _retryTimer;
+  int _retryAttempts = 0;
+  static const int _maxRetryAttempts = 5;
+
+  void _cancelRetryTimer() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  void _scheduleRetry(int pendingCount) {
+    if (isClosed || pendingCount <= 0 || _retryAttempts >= _maxRetryAttempts) {
+      return;
+    }
+    _cancelRetryTimer();
+    final delaySeconds = 10 * (1 << _retryAttempts); // 10s, 20s, 40s, 80s, 160s
+    _retryAttempts++;
+    _retryTimer = Timer(Duration(seconds: delaySeconds), () {
+      if (!isClosed) {
+        add(const SyncStarted());
+      }
+    });
+  }
+
   void _initQueueWatcher() {
     _queueSubscription = _syncRepository.watchPendingSyncCount().listen((count) {
       if (!isClosed) {
@@ -103,6 +126,8 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
       }
       if (isClosed || emit.isDone) return;
 
+      _cancelRetryTimer();
+      _retryAttempts = 0;
       emit(state.copyWith(
         status: SyncStatus.success,
         pendingCount: remainingCount,
@@ -123,6 +148,7 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
           errorMessage: e.toString(),
           pendingCount: fallbackPending,
         ));
+        _scheduleRetry(fallbackPending);
       }
     }
   }
@@ -161,6 +187,8 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     SyncReset event,
     Emitter<SyncState> emit,
   ) {
+    _cancelRetryTimer();
+    _retryAttempts = 0;
     if (!isClosed && !emit.isDone) {
       emit(const SyncState());
     }
@@ -168,6 +196,7 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
 
   @override
   Future<void> close() {
+    _cancelRetryTimer();
     _queueSubscription?.cancel();
     return super.close();
   }

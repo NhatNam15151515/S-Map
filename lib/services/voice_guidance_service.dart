@@ -95,19 +95,25 @@ class VoiceGuidanceService {
   ) {
     if (!_isEnabled || !_isInitialized || _tts == null) return;
 
-    // 1. Đã đến đích
+    // 1. Đã đến đích (ưu tiên cao, bỏ qua cooldown)
     if (current.status == NavigationStatus.arrived &&
         previous.status != NavigationStatus.arrived) {
-      _speak(VoiceInstructionBuilder.buildArrival(
-        destinationName: current.destinationName,
-      ));
+      _speak(
+        VoiceInstructionBuilder.buildArrival(
+          destinationName: current.destinationName,
+        ),
+        bypassCooldown: true,
+      );
       return;
     }
 
-    // 2. Đang tính lại đường
+    // 2. Đang tính lại đường (ưu tiên cao, bỏ qua cooldown)
     if (current.status == NavigationStatus.rerouting &&
         previous.status != NavigationStatus.rerouting) {
-      _speak(VoiceInstructionBuilder.buildRerouting());
+      _speak(
+        VoiceInstructionBuilder.buildRerouting(),
+        bypassCooldown: true,
+      );
       return;
     }
 
@@ -140,23 +146,24 @@ class VoiceGuidanceService {
   }
 
   /// Phát một câu nói với cooldown protection.
-  Future<void> _speak(String text) async {
+  Future<void> _speak(String text, {bool bypassCooldown = false}) async {
     if (!_isInitialized || _tts == null || text.isEmpty) return;
 
-    // Cooldown check
+    // Cooldown check (cập nhật _lastSpokenTime trước await để tránh overlap)
     final now = DateTime.now();
-    if (_lastSpokenTime != null &&
+    if (!bypassCooldown &&
+        _lastSpokenTime != null &&
         now.difference(_lastSpokenTime!) < _cooldown) {
       DLog.info('🔇 [VoiceGuidance] Skipped (cooldown): "$text"');
       return;
     }
+    _lastSpokenTime = now;
 
     // Nếu đang nói → dừng câu cũ, phát câu mới
     if (_isSpeaking) {
       await _tts!.stop();
     }
 
-    _lastSpokenTime = now;
     DLog.info('🔊 [VoiceGuidance] Speaking: "$text"');
 
     try {

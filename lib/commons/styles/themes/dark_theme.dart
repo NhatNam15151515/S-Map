@@ -9,9 +9,11 @@ class DarkTheme extends AppStyle {
   @override
   ColorScheme get colorScheme => const ColorScheme(
         brightness: Brightness.dark,
-        primary: AppColors.sMapTeal,
-        onPrimary: AppColors.white,
-        secondary: AppColors.sMapDarkTeal,
+        primary: AppColors.googleBlueDark,
+        onPrimary: AppColors.darkGrey5,
+        primaryContainer: AppColors.googleBlueDarkContainer,
+        onPrimaryContainer: AppColors.googleBlueDark,
+        secondary: AppColors.navAccentGreen,
         onSecondary: AppColors.white,
         error: AppColors.googleRed,
         onError: AppColors.white,

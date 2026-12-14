@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'radix_trie.dart';
 
 class FuzzyMatcher {
@@ -19,52 +21,96 @@ class FuzzyMatcher {
     final maxDistance = maxEditDistance(cleanQuery);
     if (cleanQuery.isEmpty || maxDistance == 0) return const [];
 
-    final candidates = <(int id, int distance, int prominence)>{};
-    for (final entry in trie.entries()) {
-      if (entry.$1.isEmpty) continue;
-      final candidateKey = entry.$1;
-      final comparable = candidateKey.length > cleanQuery.length
-          ? candidateKey.substring(0, cleanQuery.length)
-          : candidateKey;
-      final distance = _levenshtein(cleanQuery, comparable);
-      if (distance > maxDistance) continue;
-      for (final result in entry.$2) {
-        final key = (result.poiId, distance, result.prominence);
-        candidates.add(key);
+    final queryUnits = cleanQuery.codeUnits;
+    final queryLen = queryUnits.length;
+    final initialRow = List<int>.generate(queryLen + 1, (i) => i);
+
+    final bestByPoiId = <int, (int distance, int prominence)>{};
+
+    void dfs(TrieNode node, int prefixLen, List<int> prevRow) {
+      var currentRow = prevRow;
+      var currentLen = prefixLen;
+      var matchedAtTargetLen = false;
+      var bestDistanceAtTargetLen = maxDistance + 1;
+
+      final edge = node.edge;
+      for (var i = 0; i < edge.length; i++) {
+        if (currentLen >= queryLen) {
+          // Đã so sánh đủ độ dài prefix = queryLen, không cần tính thêm
+          break;
+        }
+        final ch = edge.codeUnitAt(i);
+        currentLen++;
+
+        final nextRow = List<int>.filled(queryLen + 1, 0);
+        nextRow[0] = currentLen;
+        var rowMin = currentLen;
+
+        for (var j = 1; j <= queryLen; j++) {
+          final insertCost = nextRow[j - 1] + 1;
+          final deleteCost = currentRow[j] + 1;
+          final replaceCost =
+              currentRow[j - 1] + (queryUnits[j - 1] == ch ? 0 : 1);
+          final cell = math.min(insertCost, math.min(deleteCost, replaceCost));
+          nextRow[j] = cell;
+          if (cell < rowMin) rowMin = cell;
+        }
+
+        // Branch-and-bound pruning: mọi nhánh con đều có distance >= rowMin
+        if (rowMin > maxDistance) {
+          return;
+        }
+        currentRow = nextRow;
+
+        if (currentLen == queryLen) {
+          final dist = currentRow[queryLen];
+          if (dist <= maxDistance) {
+            matchedAtTargetLen = true;
+            bestDistanceAtTargetLen = dist;
+          }
+          break;
+        }
+      }
+
+      // Kiểm tra nếu chính node này khớp (độ dài ngắn hơn hoặc bằng queryLen)
+      final nodeDistance = matchedAtTargetLen
+          ? bestDistanceAtTargetLen
+          : currentRow[queryLen];
+      if (currentLen > 0 &&
+          nodeDistance <= maxDistance &&
+          node.topResults.isNotEmpty) {
+        for (final result in node.topResults) {
+          final existing = bestByPoiId[result.poiId];
+          if (existing == null ||
+              nodeDistance < existing.$1 ||
+              (nodeDistance == existing.$1 && result.prominence > existing.$2)) {
+            bestByPoiId[result.poiId] = (nodeDistance, result.prominence);
+          }
+        }
+      }
+
+      // Nếu đã đạt độ dài queryLen, topResults của node hiện tại đã chứa
+      // top-K kết quả của toàn bộ subtree bên dưới nên không cần đi sâu thêm.
+      if (currentLen >= queryLen) {
+        return;
+      }
+
+      for (final child in node.children.values) {
+        dfs(child, currentLen, currentRow);
       }
     }
 
-    final sorted = candidates.toList()
+    dfs(trie.root, 0, initialRow);
+
+    if (bestByPoiId.isEmpty) return const [];
+
+    final sorted = bestByPoiId.entries.toList()
       ..sort((a, b) {
-        final distanceComparison = a.$2.compareTo(b.$2);
+        final distanceComparison = a.value.$1.compareTo(b.value.$1);
         return distanceComparison == 0
-            ? b.$3.compareTo(a.$3)
+            ? b.value.$2.compareTo(a.value.$2)
             : distanceComparison;
       });
-    return sorted.take(limit).map((result) => result.$1).toList(growable: false);
-  }
-
-  static int _levenshtein(String left, String right) {
-    if (left == right) return 0;
-    if (left.isEmpty) return right.length;
-    if (right.isEmpty) return left.length;
-
-    var previous = List<int>.generate(right.length + 1, (index) => index);
-    for (var leftIndex = 0; leftIndex < left.length; leftIndex++) {
-      final current = <int>[leftIndex + 1];
-      for (var rightIndex = 0; rightIndex < right.length; rightIndex++) {
-        final substitutionCost = left.codeUnitAt(leftIndex) ==
-                right.codeUnitAt(rightIndex)
-            ? 0
-            : 1;
-        current.add([
-          current.last + 1,
-          previous[rightIndex + 1] + 1,
-          previous[rightIndex] + substitutionCost,
-        ].reduce((a, b) => a < b ? a : b));
-      }
-      previous = current;
-    }
-    return previous.last;
+    return sorted.take(limit).map((e) => e.key).toList(growable: false);
   }
 }

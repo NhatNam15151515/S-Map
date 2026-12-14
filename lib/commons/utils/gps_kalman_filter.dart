@@ -96,13 +96,15 @@ class GpsKalmanFilter {
       return GpsFilteredPosition(lat: _lat, lon: _lon);
     }
 
-    // Tính delta time kể từ update trước
+    // Tính delta time kể từ update trước (dùng microseconds để không bị 0ms trên Windows/test)
     final dt = _lastUpdateTime != null
-        ? now.difference(_lastUpdateTime!).inMilliseconds / 1000.0
+        ? now.difference(_lastUpdateTime!).inMicroseconds / 1000000.0
         : 0.0;
     _lastUpdateTime = now;
 
-    if (dt <= 0.0) {
+    // Kiểm tra GPS teleport (nhảy vị trí bất thường)
+    final jumpDist = _haversineMeters(_lat, _lon, gpsLat, gpsLon);
+    if (dt <= 0.0 && jumpDist < 0.5) {
       return GpsFilteredPosition(lat: _lat, lon: _lon);
     }
 
@@ -113,10 +115,8 @@ class GpsKalmanFilter {
       return GpsFilteredPosition(lat: _lat, lon: _lon);
     }
 
-    final clampedDt = dt.clamp(0.001, _maxPredictDt).toDouble();
+    final clampedDt = (dt <= 0.0 ? 0.5 : dt).clamp(0.05, _maxPredictDt).toDouble();
 
-    // Kiểm tra GPS teleport (nhảy vị trí bất thường)
-    final jumpDist = _haversineMeters(_lat, _lon, gpsLat, gpsLon);
     if (jumpDist > _teleportThresholdMeters) {
       // GPS bị teleport → hard-reset về vị trí GPS mới
       _initialize(gpsLat, gpsLon, accuracyMeters, speedMps, headingDeg);
@@ -155,10 +155,13 @@ class GpsKalmanFilter {
       _vLon = 0.0;
     }
 
-    // Khởi tạo P với uncertainty ban đầu dựa trên GPS accuracy
-    final posVar = (accuracy * accuracy).clamp(_minMeasurementNoise, 2500.0);
-    // Velocity uncertainty ban đầu: cao vì chưa biết hướng đi
-    const velVar = 10.0;
+    // Khởi tạo P với uncertainty ban đầu theo đơn vị deg² (đồng nhất với Q và R)
+    const metersPerDegSq = _metersPerDegLat * _metersPerDegLat;
+    final posVar =
+        (accuracy * accuracy).clamp(_minMeasurementNoise, 2500.0) /
+            metersPerDegSq;
+    // Velocity uncertainty ban đầu (~15 m/s ≈ 54 km/h → 225 m²/s² quy đổi sang deg²/s²)
+    const velVar = 225.0 / metersPerDegSq;
 
     // P = diag(posVar, posVar, velVar, velVar)
     for (int i = 0; i < 16; i++) {

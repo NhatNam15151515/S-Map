@@ -43,6 +43,7 @@ class RemoteConfigService implements IRemoteConfigService {
 
   void _setListener() {
     try {
+      configChangedStream?.cancel();
       configChangedStream = _remoteConfig?.onConfigUpdated.listen((event) async {
         await _remoteConfig?.activate();
         debugPrint('The config has been updated.');
@@ -81,6 +82,12 @@ class RemoteConfigService implements IRemoteConfigService {
   Future<void> initialize() async {
     try {
       await PackageInfoService.instance.initCompleter.future;
+      await _remoteConfig?.setConfigSettings(
+        RemoteConfigSettings(
+          fetchTimeout: const Duration(seconds: 5),
+          minimumFetchInterval: const Duration(hours: 1),
+        ),
+      );
       _setListener();
       await _setDefaults();
       await fetchAndActivate();

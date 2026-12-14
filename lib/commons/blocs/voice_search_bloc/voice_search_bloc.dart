@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:s_map/commons/log/log.dart';
@@ -18,7 +19,7 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
     ISpeechRecognitionService? speechService,
   })  : _speechService = speechService ?? SpeechRecognitionService(),
         super(const VoiceSearchState()) {
-    on<VoiceSearchStarted>(_onStarted);
+    on<VoiceSearchStarted>(_onStarted, transformer: droppable());
     on<VoiceSearchStopped>(_onStopped);
     on<VoiceSearchCancelled>(_onCancelled);
     on<VoiceSearchResultReceived>(_onResultReceived);
@@ -40,6 +41,7 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
     // 1. Kiểm tra & xin quyền Microphone
     try {
       final micPermission = await Permission.microphone.status;
+      if (emit.isDone) return;
       if (micPermission.isPermanentlyDenied) {
         emit(state.copyWith(
           status: VoiceSearchStatus.permissionDenied,
@@ -50,6 +52,7 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
 
       if (!micPermission.isGranted) {
         final requestResult = await Permission.microphone.request();
+        if (emit.isDone) return;
         if (!requestResult.isGranted) {
           emit(state.copyWith(
             status: VoiceSearchStatus.permissionDenied,
@@ -65,6 +68,7 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
 
     // 2. Khởi tạo engine
     final isAvailable = await _speechService.initialize();
+    if (emit.isDone) return;
     if (!isAvailable) {
       emit(state.copyWith(
         status: VoiceSearchStatus.unavailable,
@@ -83,15 +87,21 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
     await _speechService.startListening(
       localeId: event.localeId,
       onResult: (text, isFinal) {
-        add(VoiceSearchResultReceived(text, isFinal: isFinal));
+        if (!isClosed) {
+          add(VoiceSearchResultReceived(text, isFinal: isFinal));
+        }
       },
       onSoundLevel: (level) {
-        // Chuẩn hóa mức âm thanh từ dB (-10 -> 10) về khoảng [0.0, 1.0]
-        final normalized = ((level + 10) / 20).clamp(0.0, 1.0);
-        add(VoiceSearchSoundLevelChanged(normalized));
+        if (!isClosed) {
+          // Chuẩn hóa mức âm thanh từ dB (-10 -> 10) về khoảng [0.0, 1.0]
+          final normalized = ((level + 10) / 20).clamp(0.0, 1.0);
+          add(VoiceSearchSoundLevelChanged(normalized));
+        }
       },
       onError: (error) {
-        add(VoiceSearchErrorOccurred(error));
+        if (!isClosed) {
+          add(VoiceSearchErrorOccurred(error));
+        }
       },
     );
   }
@@ -101,6 +111,7 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
     Emitter<VoiceSearchState> emit,
   ) async {
     await _speechService.stopListening();
+    if (emit.isDone) return;
     if (state.recognizedText.trim().isNotEmpty) {
       emit(state.copyWith(
         status: VoiceSearchStatus.success,
@@ -119,6 +130,7 @@ class VoiceSearchBloc extends Bloc<VoiceSearchEvent, VoiceSearchState> {
     Emitter<VoiceSearchState> emit,
   ) async {
     await _speechService.cancelListening();
+    if (emit.isDone) return;
     emit(const VoiceSearchState(status: VoiceSearchStatus.initial));
   }
 

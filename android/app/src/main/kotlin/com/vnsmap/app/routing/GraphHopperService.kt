@@ -113,9 +113,8 @@ class GraphHopperService(
         }
     })
 
-    override fun isInitialized(): Boolean = rwLock.read(action = {
-        initialized && engineInstance != null
-    })
+    // Đọc trực tiếp hai trường @Volatile để không block Main Thread khi init() đang giữ write lock
+    override fun isInitialized(): Boolean = initialized && engineInstance != null
 
     override fun dispose() {
         rwLock.write(action = {

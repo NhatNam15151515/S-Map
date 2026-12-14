@@ -69,6 +69,8 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    appCubit.close();
+    authCubit.close();
     favoritesCubit.close();
     mapDisplayCubit.close();
     savedRoutesCubit.close();

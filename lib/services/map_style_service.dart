@@ -288,7 +288,10 @@ class MapStyleService implements IMapStyleService {
     _offlinePmtilesPath = await _findInstalledPmtiles();
     final changed = previousPath != _offlinePmtilesPath;
 
-    await _setNativeOfflineMode(_offlinePmtilesPath != null);
+    final hasOfflineStyle = _offlinePmtilesPath != null &&
+        _offlineStyleTemplate != null &&
+        _offlineStyleTemplate!.isNotEmpty;
+    await _setNativeOfflineMode(hasOfflineStyle);
 
     if (changed && emitChange && !_changesController.isClosed) {
       _changesController.add(null);

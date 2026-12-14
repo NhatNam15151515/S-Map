@@ -26,10 +26,18 @@ class MapCameraController {
         }
         break;
       case MapCameraActionType.zoomIn:
-        controller.animateCamera(CameraUpdate.zoomIn());
+        controller.animateCamera(
+          action.zoom != null
+              ? CameraUpdate.zoomTo(action.zoom!)
+              : CameraUpdate.zoomIn(),
+        );
         break;
       case MapCameraActionType.zoomOut:
-        controller.animateCamera(CameraUpdate.zoomOut());
+        controller.animateCamera(
+          action.zoom != null
+              ? CameraUpdate.zoomTo(action.zoom!)
+              : CameraUpdate.zoomOut(),
+        );
         break;
       case MapCameraActionType.bearingTo:
         if (action.bearing != null) {

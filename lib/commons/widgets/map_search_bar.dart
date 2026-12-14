@@ -83,9 +83,9 @@ class MapSearchBar extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Icon(
-                        Icons.search_rounded,
-                        color: colorScheme.onSurface,
-                        size: 22,
+                        Icons.location_on_rounded,
+                        color: colorScheme.primary,
+                        size: 24,
                       ),
                     ),
                   const SizedBox(width: 4),

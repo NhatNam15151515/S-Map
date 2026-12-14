@@ -100,11 +100,31 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     updateMapTheme(isDarkMode: !state.isNightMode);
   }
 
+  Timer? _styleLoadFallbackTimer;
+
   void onMapCreated() {
+    _styleLoadFallbackTimer?.cancel();
     emit(state.copyWith(status: MapDisplayStatus.loading));
+    // Fallback chống treo CircularProgressIndicator vĩnh viễn khi máy offline
+    // ở Dark Mode (remote style URL không tải được nên onStyleLoaded không fire).
+    _styleLoadFallbackTimer = Timer(const Duration(seconds: 5), () {
+      if (isClosed || state.status != MapDisplayStatus.loading) return;
+      final fallbackStyle = _mapStyleService.getStyleJson(isDarkMode: false);
+      if (fallbackStyle.isNotEmpty && fallbackStyle != state.styleString) {
+        emit(state.copyWith(
+          styleString: fallbackStyle,
+          status: MapDisplayStatus.ready,
+          clearCameraAction: true,
+        ));
+      } else {
+        emit(state.copyWith(status: MapDisplayStatus.ready));
+      }
+    });
   }
 
   Future<void> onStyleLoaded() async {
+    _styleLoadFallbackTimer?.cancel();
+    _styleLoadFallbackTimer = null;
     final shouldLocate = !_hasLoadedStyle;
     _hasLoadedStyle = true;
     emit(state.copyWith(status: MapDisplayStatus.ready));
@@ -354,7 +374,8 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     if (state.center == position.target &&
         state.zoom == position.zoom &&
         state.rotation == position.bearing &&
-        state.errorMessageKey == null) {
+        state.errorMessageKey == null &&
+        state.cameraAction == null) {
       return;
     }
 
@@ -362,16 +383,23 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
       center: position.target,
       zoom: position.zoom,
       rotation: position.bearing,
+      clearCameraAction: true, // Hủy cameraAction cũ để không bị replay khi rebuild
       clearError: true, // Xóa thông báo lỗi khi người dùng di chuyển bản đồ
     ));
   }
 
   void onCameraTrackingDismissed() {
-    // When user manually pans map, stop tracking & reset to North-up
+    // When user manually pans/zooms/rotates map, stop tracking & compass
     _stopCompassListening();
+    if (!state.isFollowingUser &&
+        state.orientationMode == MapOrientationMode.northUp &&
+        state.cameraAction == null) {
+      return;
+    }
     emit(state.copyWith(
       isFollowingUser: false,
       orientationMode: MapOrientationMode.northUp,
+      clearCameraAction: true,
     ));
   }
 
@@ -381,6 +409,7 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     _stopCompassListening();
     emit(state.copyWith(
       isFollowingUser: false,
+      clearCameraAction: true,
     ));
   }
 
@@ -480,6 +509,8 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
 
   @override
   Future<void> close() {
+    _styleLoadFallbackTimer?.cancel();
+    _styleLoadFallbackTimer = null;
     _mapStyleSubscription?.cancel();
     _mapStyleSubscription = null;
     _stopCompassListening();

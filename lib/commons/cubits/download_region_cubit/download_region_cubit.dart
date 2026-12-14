@@ -160,7 +160,6 @@ class DownloadRegionCubit extends Cubit<DownloadRegionState> {
         status: DownloadRegionStatus.loaded,
         regions: updatedRegions,
         totalStorageBytes: updatedStorage,
-        clearSuccess: true,
         successMessage: DownloadRegionMessages.deleteSuccess,
       ));
     } catch (e) {
@@ -173,6 +172,7 @@ class DownloadRegionCubit extends Cubit<DownloadRegionState> {
   }
 
   Future<void> checkForUpdates() async {
+    if (state.isDownloadingAny) return;
     emit(state.copyWith(
       status: DownloadRegionStatus.loading,
       clearError: true,

@@ -22,7 +22,12 @@ class NavigationSpeedometer extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
 
-    return BlocBuilder<NavigationBloc, NavigationState>(
+    return BlocConsumer<NavigationBloc, NavigationState>(
+      listenWhen: (prev, curr) =>
+          !prev.isOverSpeedLimit && curr.isOverSpeedLimit,
+      listener: (context, state) {
+        HapticFeedback.lightImpact();
+      },
       buildWhen: (prev, curr) =>
           prev.currentSpeedKmh != curr.currentSpeedKmh ||
           prev.currentInstruction?.maxSpeedKmh !=
@@ -31,11 +36,6 @@ class NavigationSpeedometer extends StatelessWidget {
         final speedStr = RouteFormatHelper.formatSpeed(state.currentSpeedKmh);
         final speedLimit = state.currentSpeedLimit;
         final isOverSpeed = state.isOverSpeedLimit;
-
-        // Haptic feedback khi mới bắt đầu vượt tốc
-        if (isOverSpeed) {
-          HapticFeedback.lightImpact();
-        }
 
         return Column(
           mainAxisSize: MainAxisSize.min,

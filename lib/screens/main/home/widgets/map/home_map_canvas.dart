@@ -39,9 +39,11 @@ class HomeMapCanvas extends StatelessWidget {
         Listener(
           behavior: HitTestBehavior.translucent,
           onPointerMove: (event) {
-            if (isNavigating && displayCubit.state.isFollowingUser) {
-              if (event.delta.distanceSquared > 4) {
-                displayCubit.unfollowUser();
+            if (event.delta.distanceSquared > 4) {
+              if (displayCubit.state.isFollowingUser ||
+                  displayCubit.state.orientationMode ==
+                      MapOrientationMode.headingUp) {
+                displayCubit.onCameraTrackingDismissed();
               }
             }
           },
@@ -49,9 +51,11 @@ class HomeMapCanvas extends StatelessWidget {
             key: const Key('map_view_main'),
             styleString: state.styleString,
             nativeCompassEnabled: false,
-            myLocationTrackingMode: isNavigating
-                ? MyLocationTrackingMode.none
-                : MyLocationTrackingMode.tracking,
+            // Chỉ bật native tracking khi thực sự đang follow user (tránh
+            // MapLibre kéo giật camera về GPS cũ mỗi lần widget rebuild).
+            myLocationTrackingMode: (!isNavigating && state.isFollowingUser)
+                ? MyLocationTrackingMode.tracking
+                : MyLocationTrackingMode.none,
             myLocationRenderMode: isNavigating
                 ? MyLocationRenderMode.compass
                 : MyLocationRenderMode.normal,

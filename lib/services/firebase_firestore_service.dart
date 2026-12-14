@@ -134,6 +134,7 @@ class FireStoreService implements IFireStoreService {
       }, SetOptions(merge: true));
     } catch (e) {
       DLog.error("Firestore savePlace error: $e");
+      rethrow;
     }
   }
 
