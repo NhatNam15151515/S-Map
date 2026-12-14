@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:s_map/commons/blocs/blocs.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/utils/app_colors.dart';
@@ -58,7 +59,6 @@ class _DevGpsSimulatorBody extends StatelessWidget {
     context
         .read<DevGpsSimulatorCubit>()
         .setStartPosition(center.latitude, center.longitude);
-    displayCubit.locateMe();
   }
 
   void _setStartFromRouteOrigin(BuildContext context) {
@@ -66,7 +66,14 @@ class _DevGpsSimulatorBody extends StatelessWidget {
     if (points == null || points.isEmpty) return;
     final first = points.first;
     context.read<DevGpsSimulatorCubit>().setStartPosition(first[0], first[1]);
-    displayCubit.locateMe();
+  }
+
+  bool _isCurrentlyNavigating(BuildContext context) {
+    try {
+      return context.read<NavigationBloc>().state.isNavigating;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _toggleAutoMove(BuildContext context, DevSimulatorSnapshot snap) {
@@ -81,7 +88,22 @@ class _DevGpsSimulatorBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<DevGpsSimulatorCubit, DevGpsSimulatorState>(
+    return BlocConsumer<DevGpsSimulatorCubit, DevGpsSimulatorState>(
+      listenWhen: (prev, curr) =>
+          curr.snapshot.isEnabled &&
+          (prev.snapshot.latitude != curr.snapshot.latitude ||
+              prev.snapshot.longitude != curr.snapshot.longitude ||
+              prev.snapshot.isEnabled != curr.snapshot.isEnabled),
+      listener: (context, state) {
+        // Khi chưa bấm "Bắt đầu đi", đồng bộ camera bản đồ theo tọa độ giả lập
+        // để nhìn thấy rõ điểm giả lập đang di chuyển.
+        // Khi đang dẫn đường, để 100% NavigationBloc thật điều khiển camera & mũi tên.
+        if (!_isCurrentlyNavigating(context)) {
+          displayCubit.focusCurrentLocation(
+            LatLng(state.snapshot.latitude, state.snapshot.longitude),
+          );
+        }
+      },
       builder: (context, state) {
         final snap = state.snapshot;
         return state.isPanelExpanded
