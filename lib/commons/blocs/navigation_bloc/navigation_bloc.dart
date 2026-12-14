@@ -36,10 +36,10 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   final NavigationDevicePolicy _devicePolicy;
   final NavigationTrackingCoordinator _trackingCoordinator;
 
-  /// Bộ lọc Kalman 2D — làm mượt tọa độ GPS thô trước khi truyền vào
-  /// TrackingCoordinator và OffRouteDetector. Giảm hiện tượng marker giật
-  /// khi xe máy đi qua hẻm sâu, gầm cầu, hoặc khu vực GPS multipath.
-  final GpsKalmanFilter _kalmanFilter = GpsKalmanFilter();
+  /// Ngưỡng khóa đứng yên (Zero-Velocity Clamp): khi dừng đèn đỏ (< 1.5 m/s)
+  /// và GPS dao động nhỏ hơn 4m, giữ nguyên tọa độ & góc quay cũ.
+  static const double _stationarySpeedMps = 1.5;
+  static const double _stationaryDriftClampMeters = 4.0;
 
   StreamSubscription<Position>? _locationSubscription;
   int _requestGeneration = 0;
@@ -186,7 +186,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
-    _kalmanFilter.reset();
     _metricsTracker.restoreFromSnapshot(snapshot);
 
     final progress = _trackingCoordinator
@@ -272,8 +271,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _lastGpsTimestamp = null;
     _consecutiveOffRouteTicks = 0;
     _metricsTracker.reset();
-    _kalmanFilter.reset();
-
     final initialProgress = _trackingCoordinator.initializeProgress(
       event.initialRoute.instructions,
     );
@@ -379,17 +376,27 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       return;
     }
 
-    // Dùng timestamp gốc của thiết bị để dự đoán đúng khoảng cách giữa hai fix.
-    final filtered = _kalmanFilter.update(
-      gpsLat: event.latitude,
-      gpsLon: event.longitude,
-      accuracyMeters: accuracy ?? 10.0,
-      speedMps: event.speed,
-      headingDeg: event.heading,
-      timestamp: timestamp,
-    );
-    final trackingLat = filtered.lat;
-    final trackingLon = filtered.lon;
+    // Dùng trực tiếp tọa độ OS Fused (không qua Kalman tránh trễ pha ở ngã rẽ),
+    // kết hợp Quy tắc 3 (Zero-Velocity Clamp) để khóa trôi GPS khi dừng đèn đỏ.
+    double trackingLat = event.latitude;
+    double trackingLon = event.longitude;
+    double? effectiveHeading = event.heading;
+    if (event.speed != null &&
+        event.speed! < _stationarySpeedMps &&
+        state.currentLat != null &&
+        state.currentLon != null) {
+      final movedMeters = MapGeometryUtils.haversineDistanceMeters(
+        state.currentLat!,
+        state.currentLon!,
+        event.latitude,
+        event.longitude,
+      );
+      if (movedMeters < _stationaryDriftClampMeters) {
+        trackingLat = state.currentLat!;
+        trackingLon = state.currentLon!;
+        effectiveHeading = state.currentHeading ?? event.heading;
+      }
+    }
 
     // 0. Tích luỹ số liệu vận tốc và quãng đường vào MetricsTracker
     _metricsTracker.recordFix(
@@ -435,12 +442,12 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
       emit(
         state.copyWithArrival(
-          currentLat: event.latitude,
-          currentLon: event.longitude,
-          filteredLat: filtered.lat,
-          filteredLon: filtered.lon,
+          currentLat: trackingLat,
+          currentLon: trackingLon,
+          filteredLat: trackingLat,
+          filteredLon: trackingLon,
           currentSpeedKmh: speedKmh,
-          currentHeading: event.heading,
+          currentHeading: effectiveHeading,
           currentAccuracy: event.accuracy,
           currentInstructionIndex: tick.progress.currentInstructionIndex,
           currentInstruction: tick.progress.currentInstruction,
@@ -456,12 +463,12 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     emit(
       state.copyWithTick(
         tick: tick,
-        currentLat: event.latitude,
-        currentLon: event.longitude,
-        filteredLat: filtered.lat,
-        filteredLon: filtered.lon,
+        currentLat: trackingLat,
+        currentLon: trackingLon,
+        filteredLat: trackingLat,
+        filteredLon: trackingLon,
         currentSpeedKmh: speedKmh,
-        currentHeading: event.heading,
+        currentHeading: effectiveHeading,
         currentAccuracy: event.accuracy,
         metrics: _metricsTracker,
       ),
@@ -650,7 +657,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
     _metricsTracker.reset();
-    _kalmanFilter.reset();
     _consecutiveOffRouteTicks = 0;
     emit(const NavigationState());
   }
@@ -872,7 +878,8 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       notificationText: LocaleKeys.routing_foreground_notification_text.tr(
         args: [destName],
       ),
-      intervalDuration: const Duration(milliseconds: 500),
+      // Dùng tần số 1Hz (1000ms) khớp đúng chu kỳ GNSS phần cứng của OS Fused
+      intervalDuration: const Duration(seconds: 1),
       enableWakeLock: true,
     );
 
