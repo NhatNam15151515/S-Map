@@ -59,6 +59,28 @@ class VoiceInstructionBuilder {
   /// Câu thông báo khi trở lại tuyến đường.
   static String buildBackOnRoute() => 'Đã trở lại tuyến đường';
 
+  /// Câu nhắc trước khi vào đoạn giới hạn tốc độ (5–10–20m).
+  ///
+  /// Ví dụ: "Phía trước 20 mét, giới hạn tốc độ 40 ki-lô-mét trên giờ"
+  static String buildUpcomingSpeedLimit({
+    required double limitKmh,
+    required double distanceMeters,
+  }) {
+    final limitStr = limitKmh.round();
+    final bucketMeters = distanceMeters >= 15
+        ? 20
+        : (distanceMeters >= 8 ? 10 : 5);
+    return 'Phía trước $bucketMeters mét, giới hạn tốc độ $limitStr ki-lô-mét trên giờ';
+  }
+
+  /// Câu cảnh báo khi chạy vượt tốc độ giới hạn từ 4–5 km/h trở lên.
+  ///
+  /// Ví dụ: "Chú ý, bạn đang đi quá tốc độ giới hạn 40 ki-lô-mét trên giờ"
+  static String buildOverSpeedWarning({required double limitKmh}) {
+    final limitStr = limitKmh.round();
+    return 'Chú ý, bạn đang đi quá tốc độ giới hạn $limitStr ki-lô-mét trên giờ';
+  }
+
   // ============================================================
   // Private helpers
   // ============================================================

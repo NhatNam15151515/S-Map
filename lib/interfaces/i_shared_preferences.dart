@@ -22,4 +22,10 @@ abstract class ISharedPreferences {
 
   /// Saves the onboarding completed status.
   Future<void> saveOnboardingCompleted(bool value);
+
+  /// Returns true if voice speed-limit reminders & over-speed warnings are enabled.
+  Future<bool> getSpeedAlertVoiceEnabled();
+
+  /// Saves whether voice speed-limit alerts are enabled.
+  Future<void> saveSpeedAlertVoiceEnabled(bool value);
 }

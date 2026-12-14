@@ -12,6 +12,7 @@ class AppState extends Equatable {
   final ThemeMode themeMode;
   final AppStateType type;
   final String appName;
+  final bool speedAlertVoiceEnabled;
 
   const AppState({
     required this.appStyle,
@@ -19,6 +20,7 @@ class AppState extends Equatable {
     this.themeMode = ThemeMode.system,
     required this.type,
     required this.appName,
+    this.speedAlertVoiceEnabled = true,
   });
 
   SupportedLocale get dLocale => SupportedLocale.vi;
@@ -33,6 +35,7 @@ class AppState extends Equatable {
     ThemeMode? themeMode,
     AppStateType? type,
     String? appName,
+    bool? speedAlertVoiceEnabled,
   }) {
     return AppState(
       type: type ?? this.type,
@@ -40,10 +43,18 @@ class AppState extends Equatable {
       supportedLocale: supportedLocale ?? this.supportedLocale,
       themeMode: themeMode ?? this.themeMode,
       appName: appName ?? this.appName,
+      speedAlertVoiceEnabled:
+          speedAlertVoiceEnabled ?? this.speedAlertVoiceEnabled,
     );
   }
 
   @override
-  List<Object?> get props =>
-      [appStyle, supportedLocale, themeMode, type, appName];
+  List<Object?> get props => [
+        appStyle,
+        supportedLocale,
+        themeMode,
+        type,
+        appName,
+        speedAlertVoiceEnabled,
+      ];
 }

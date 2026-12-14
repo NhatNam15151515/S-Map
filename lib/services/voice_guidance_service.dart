@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:s_map/commons/blocs/navigation_bloc/navigation_state.dart';
 import 'package:s_map/commons/log/log.dart';
+import 'package:s_map/commons/utils/speed_limit_alert_evaluator.dart';
 import 'package:s_map/commons/utils/voice_instruction_builder.dart';
 
 /// Dịch vụ giọng nói dẫn đường tiếng Việt (Text-to-Speech).
@@ -26,7 +27,10 @@ class VoiceGuidanceService {
   bool _isInitialized = false;
   bool _isSpeaking = false;
   bool _isEnabled = true;
+  bool _speedAlertEnabled = true;
   DateTime? _lastSpokenTime;
+  final SpeedLimitAlertEvaluator _speedAlertEvaluator =
+      SpeedLimitAlertEvaluator();
 
   /// Khoảng cách tối thiểu giữa 2 câu nói (tránh spam)
   static const Duration _cooldown = Duration(seconds: 3);
@@ -82,6 +86,16 @@ class VoiceGuidanceService {
   }
 
   bool get isEnabled => _isEnabled;
+
+  /// Bật/tắt riêng tính năng nhắc giới hạn tốc độ và cảnh báo quá tốc độ.
+  void setSpeedAlertEnabled(bool enabled) {
+    _speedAlertEnabled = enabled;
+    if (!enabled) {
+      _speedAlertEvaluator.reset();
+    }
+  }
+
+  bool get isSpeedAlertEnabled => _speedAlertEnabled;
 
   /// Xử lý thay đổi trạng thái Navigation — gọi từ BlocListener.
   ///
@@ -141,6 +155,32 @@ class VoiceGuidanceService {
           type: ins.type,
           streetName: ins.streetName,
         ));
+        return;
+      }
+    }
+
+    // 5. Nhắc trước đoạn giới hạn tốc độ (5-10-20m) & cảnh báo vượt tốc (4-5 km/h)
+    if (_speedAlertEnabled) {
+      final alert = _speedAlertEvaluator.evaluate(current);
+      if (alert != null) {
+        switch (alert.type) {
+          case SpeedLimitAlertType.overSpeed:
+            _speak(
+              VoiceInstructionBuilder.buildOverSpeedWarning(
+                limitKmh: alert.limitKmh,
+              ),
+              bypassCooldown: true,
+            );
+            break;
+          case SpeedLimitAlertType.upcomingLimit:
+            _speak(
+              VoiceInstructionBuilder.buildUpcomingSpeedLimit(
+                limitKmh: alert.limitKmh,
+                distanceMeters: alert.distanceMeters ?? 20.0,
+              ),
+            );
+            break;
+        }
       }
     }
   }
