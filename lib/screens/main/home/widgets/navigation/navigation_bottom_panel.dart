@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:s_map/commons/blocs/blocs.dart';
+import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/styles/styles.dart';
 import 'package:s_map/commons/utils/utils.dart';
 import 'package:s_map/commons/widgets/widgets.dart';
@@ -141,16 +142,32 @@ class NavigationBottomPanel extends StatelessWidget {
                         const SizedBox(width: 12),
 
                         // 3. Nút recenter (chuẩn Google Maps)
-                        MapCircleIconButton(
-                          onTap: onRecenter ?? () {},
-                          hasShadow: false,
-                          backgroundColor:
-                              colorScheme.primary.withValues(alpha: 0.12),
-                          child: Icon(
-                            Icons.my_location_rounded,
-                            color: colorScheme.primary,
-                            size: 22,
-                          ),
+                        BlocBuilder<MapDisplayCubit, MapDisplayState>(
+                          buildWhen: (prev, curr) =>
+                              prev.isFollowingUser != curr.isFollowingUser ||
+                              prev.orientationMode != curr.orientationMode,
+                          builder: (context, mapState) {
+                            final isCenteredHeadingUp =
+                                mapState.isFollowingUser &&
+                                    mapState.orientationMode ==
+                                        MapOrientationMode.headingUp;
+                            return MapCircleIconButton(
+                              onTap: onRecenter ?? () {},
+                              hasShadow: false,
+                              backgroundColor: isCenteredHeadingUp
+                                  ? colorScheme.primary.withValues(alpha: 0.12)
+                                  : colorScheme.primary,
+                              child: Icon(
+                                isCenteredHeadingUp
+                                    ? Icons.my_location_rounded
+                                    : Icons.near_me_rounded,
+                                color: isCenteredHeadingUp
+                                    ? colorScheme.primary
+                                    : colorScheme.onPrimary,
+                                size: 22,
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

@@ -17,12 +17,17 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
 
   StreamSubscription<double?>? _compassSubscription;
   StreamSubscription<void>? _mapStyleSubscription;
+  Timer? _autoRecenterTimer;
   double? _lastRotatedHeading;
   Future<LatLng>? _freshPositionRequest;
   bool _hasLoadedStyle = false;
 
   /// Minimum angular delta (in degrees) required to rotate camera (Anti-jitter filter)
   static const double _headingDeadband = 1.5;
+
+  /// Sau khi người dùng kéo tay xem bản đồ lúc đang dẫn đường, tự động khóa lại tâm
+  /// và xoay theo chiều đi sau 8 giây không chạm (giống Google Maps).
+  static const Duration navigationAutoRecenterDelay = Duration(seconds: 8);
 
   /// Optional global default service resolvers set by the app shell
   static ILocationService? defaultLocationService;
@@ -315,6 +320,25 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
 
   /// Toggle between North-up and Heading-up orientation modes
   Future<void> toggleOrientationMode() async {
+    if (state.isNavigationMode) {
+      _autoRecenterTimer?.cancel();
+      _autoRecenterTimer = null;
+      final nextMode = state.orientationMode == MapOrientationMode.headingUp
+          ? MapOrientationMode.northUp
+          : MapOrientationMode.headingUp;
+      if (nextMode == MapOrientationMode.headingUp) {
+        _startCompassListening();
+      } else {
+        _stopCompassListening();
+      }
+      emit(state.copyWith(
+        orientationMode: nextMode,
+        isFollowingUser: true,
+        clearCameraAction: true,
+        clearError: true,
+      ));
+      return;
+    }
     if (state.orientationMode == MapOrientationMode.headingUp) {
       await setNorthUp();
     } else {
@@ -384,6 +408,12 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
     }
 
     _lastRotatedHeading = normalizedHeading;
+    if (state.isNavigationMode) {
+      // Trong chế độ dẫn đường 3D, chỉ cập nhật compassHeading làm nguồn phụ trợ
+      // cho MapCameraController; không phát bearingTo 2D tranh chấp với camera 3D.
+      emit(state.copyWith(compassHeading: normalizedHeading));
+      return;
+    }
     emit(state.copyWith(
       compassHeading: normalizedHeading,
       rotation: normalizedHeading,
@@ -415,6 +445,10 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
   }
 
   void onCameraTrackingDismissed() {
+    // Trong chế độ dẫn đường 3D, bỏ qua callback onCameraTrackingDismissed giả
+    // từ MapLibre native (phát ra khi tắt native tracking hoặc chạy animateCamera).
+    // Cử chỉ kéo tay thực sự của người dùng được xử lý riêng qua onNavigationUserPan().
+    if (state.isNavigationMode) return;
     // When user manually pans/zooms/rotates map, stop tracking & compass
     _stopCompassListening();
     if (!state.isFollowingUser &&
@@ -427,6 +461,58 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
       orientationMode: MapOrientationMode.northUp,
       clearCameraAction: true,
     ));
+  }
+
+  /// Kích hoạt bám tâm vị trí & xoay theo chiều đi (Heading-Up 3D) khi dẫn đường.
+  void startNavigationFollowing() {
+    _autoRecenterTimer?.cancel();
+    _autoRecenterTimer = null;
+    _startCompassListening();
+    emit(state.copyWith(
+      isNavigationMode: true,
+      isFollowingUser: true,
+      orientationMode: MapOrientationMode.headingUp,
+      clearCameraAction: true,
+      clearError: true,
+    ));
+  }
+
+  /// Thoát chế độ dẫn đường 3D, hủy hẹn giờ auto-recenter và dừng la bàn.
+  void stopNavigationFollowing() {
+    _autoRecenterTimer?.cancel();
+    _autoRecenterTimer = null;
+    _stopCompassListening();
+    if (!state.isNavigationMode &&
+        state.orientationMode == MapOrientationMode.northUp) {
+      return;
+    }
+    emit(state.copyWith(
+      isNavigationMode: false,
+      orientationMode: MapOrientationMode.northUp,
+      clearCameraAction: true,
+    ));
+  }
+
+  /// Gọi khi người dùng chủ động kéo bản đồ trong lúc đang dẫn đường:
+  /// tạm ngưng follow và hẹn giờ tự động khóa lại tâm sau 8 giây không chạm.
+  void onNavigationUserPan() {
+    if (!state.isNavigationMode) return;
+    if (state.isFollowingUser) {
+      emit(state.copyWith(
+        isFollowingUser: false,
+        clearCameraAction: true,
+      ));
+    }
+    _autoRecenterTimer?.cancel();
+    _autoRecenterTimer = Timer(navigationAutoRecenterDelay, () {
+      if (isClosed || !state.isNavigationMode || state.isFollowingUser) return;
+      _startCompassListening();
+      emit(state.copyWith(
+        isFollowingUser: true,
+        orientationMode: MapOrientationMode.headingUp,
+        clearCameraAction: true,
+      ));
+    });
   }
 
   /// Tạm dừng bám theo người dùng khi người dùng lướt/xoay bản đồ thủ công
@@ -535,6 +621,8 @@ class MapDisplayCubit extends Cubit<MapDisplayState> {
 
   @override
   Future<void> close() {
+    _autoRecenterTimer?.cancel();
+    _autoRecenterTimer = null;
     _styleLoadFallbackTimer?.cancel();
     _styleLoadFallbackTimer = null;
     _mapStyleSubscription?.cancel();

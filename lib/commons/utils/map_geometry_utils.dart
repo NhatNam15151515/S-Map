@@ -316,4 +316,106 @@ class MapGeometryUtils {
     // Chi tiết với Haversine
     return haversineDistanceMeters(lat1, lon1, lat2, lon2) <= maxDistanceMeters;
   }
+
+  // ── Góc phương vị (Bearing) & Hướng nhìn trước trên tuyến ───────────
+
+  /// Tính góc phương vị đầu (forward azimuth) theo chuẩn cầu WGS-84 từ điểm 1
+  /// đến điểm 2, trả về góc độ trong `[0.0, 360.0)` (`0 = Bắc, 90 = Đông`).
+  ///
+  /// Nếu 2 điểm trùng nhau (khoảng cách < 1e-6 độ) trả về `0.0`.
+  static double calculateBearing(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    if ((lat1 - lat2).abs() < 1e-9 && (lon1 - lon2).abs() < 1e-9) {
+      return 0.0;
+    }
+    final phi1 = lat1 * degToRad;
+    final phi2 = lat2 * degToRad;
+    final dLambda = (lon2 - lon1) * degToRad;
+    final y = math.sin(dLambda) * math.cos(phi2);
+    final x = math.cos(phi1) * math.sin(phi2) -
+        math.sin(phi1) * math.cos(phi2) * math.cos(dLambda);
+    final bearing = math.atan2(y, x) * radToDeg;
+    return (bearing % 360.0 + 360.0) % 360.0;
+  }
+
+  /// Độ lệch góc ngắn nhất trong `[0.0, 180.0]` giữa hai góc phương vị [a] và [b].
+  static double angularDifferenceDegrees(double a, double b) {
+    final normA = (a % 360.0 + 360.0) % 360.0;
+    final normB = (b % 360.0 + 360.0) % 360.0;
+    final diff = (normA - normB).abs();
+    return diff > 180.0 ? 360.0 - diff : diff;
+  }
+
+  /// Tính góc hướng nhìn trước [lookaheadMeters] dọc theo polyline [points] từ
+  /// điểm chiếu gần nhất trên đoạn [segmentIndex] nhằm giúp camera xoay thẳng
+  /// theo lòng đường và bo cua mượt như Google Maps.
+  static double? computeRouteLookaheadBearing({
+    required List<List<double>> points,
+    required int segmentIndex,
+    required double currentLat,
+    required double currentLon,
+    double lookaheadMeters = 22.0,
+  }) {
+    if (points.length < 2) return null;
+
+    final seg = segmentIndex.clamp(0, points.length - 2);
+    final a = points[seg];
+    final b = points[seg + 1];
+
+    final (_, qLat, qLon) = pointToSegmentDistance(
+      pLat: currentLat,
+      pLon: currentLon,
+      aLat: a[0],
+      aLon: a[1],
+      bLat: b[0],
+      bLon: b[1],
+    );
+
+    double remaining = lookaheadMeters;
+    double curLat = qLat;
+    double curLon = qLon;
+    double targetLat = b[0];
+    double targetLon = b[1];
+
+    for (int i = seg; i < points.length - 1; i++) {
+      final nextPt = points[i + 1];
+      final segDist = haversineDistanceMeters(
+        curLat,
+        curLon,
+        nextPt[0],
+        nextPt[1],
+      );
+      if (segDist <= 1e-3) {
+        curLat = nextPt[0];
+        curLon = nextPt[1];
+        continue;
+      }
+      if (segDist >= remaining) {
+        final ratio = remaining / segDist;
+        targetLat = curLat + (nextPt[0] - curLat) * ratio;
+        targetLon = curLon + (nextPt[1] - curLon) * ratio;
+        remaining = 0.0;
+        break;
+      } else {
+        remaining -= segDist;
+        curLat = nextPt[0];
+        curLon = nextPt[1];
+        targetLat = curLat;
+        targetLon = curLon;
+      }
+    }
+
+    final lookDist = haversineDistanceMeters(qLat, qLon, targetLat, targetLon);
+    if (lookDist < 0.5) {
+      final segLen = haversineDistanceMeters(a[0], a[1], b[0], b[1]);
+      if (segLen < 0.5) return null;
+      return calculateBearing(a[0], a[1], b[0], b[1]);
+    }
+
+    return calculateBearing(qLat, qLon, targetLat, targetLon);
+  }
 }

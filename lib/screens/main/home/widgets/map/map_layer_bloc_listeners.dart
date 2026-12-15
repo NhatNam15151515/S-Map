@@ -42,7 +42,9 @@ class MapLayerBlocListeners extends StatelessWidget {
               prev.cameraAction != curr.cameraAction ||
               prev.selectedPoi != curr.selectedPoi ||
               prev.status != curr.status ||
-              prev.styleString != curr.styleString,
+              prev.styleString != curr.styleString ||
+              prev.isFollowingUser != curr.isFollowingUser ||
+              prev.orientationMode != curr.orientationMode,
           listener: onMapDisplayChanged,
         ),
         BlocListener<ViewportSearchBloc, ViewportSearchState>(
@@ -61,6 +63,8 @@ class MapLayerBlocListeners extends StatelessWidget {
               prev.status != curr.status ||
               prev.currentLat != curr.currentLat ||
               prev.currentLon != curr.currentLon ||
+              prev.snappedLat != curr.snappedLat ||
+              prev.snappedLon != curr.snappedLon ||
               prev.currentHeading != curr.currentHeading ||
               prev.currentSpeedKmh != curr.currentSpeedKmh ||
               prev.currentSegmentIndex != curr.currentSegmentIndex ||

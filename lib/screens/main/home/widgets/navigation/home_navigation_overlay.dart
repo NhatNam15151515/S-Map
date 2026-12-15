@@ -29,7 +29,7 @@ class HomeNavigationOverlay extends StatelessWidget {
           bottom: 120 + bottomPadding,
           child: NavigationMapControls(
             displayCubit: displayCubit,
-            onRecenter: () => displayCubit.locateMe(),
+            onRecenter: () => displayCubit.startNavigationFollowing(),
           ),
         ),
         NavigationBottomPanel(
@@ -37,7 +37,7 @@ class HomeNavigationOverlay extends StatelessWidget {
             DLog.info('🛑 [HomeScreen] Stop Navigation tapped');
             navigationBloc.add(const StopNavigation());
           },
-          onRecenter: () => displayCubit.locateMe(),
+          onRecenter: () => displayCubit.startNavigationFollowing(),
         ),
       ],
     );

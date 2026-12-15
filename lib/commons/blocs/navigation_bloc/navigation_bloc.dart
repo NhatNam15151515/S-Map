@@ -48,6 +48,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   double? _prevFixLat;
   double? _prevFixLon;
   DateTime? _prevFixTime;
+  double? _lastReliableMotionBearing;
 
   /// Optional global default service resolvers set by the composition root
   static ILocationService? defaultLocationService;
@@ -189,9 +190,16 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
-    _prevFixLat = null;
-    _prevFixLon = null;
+    _prevFixLat = snapshot.lastKnownLat ?? snapshot.origin.lat;
+    _prevFixLon = snapshot.lastKnownLon ?? snapshot.origin.lon;
     _prevFixTime = null;
+    final resumeHeading = MapGeometryUtils.computeRouteLookaheadBearing(
+      points: snapshot.initialRoute.points,
+      segmentIndex: snapshot.currentSegmentIndex,
+      currentLat: _prevFixLat!,
+      currentLon: _prevFixLon!,
+    );
+    _lastReliableMotionBearing = resumeHeading;
     _metricsTracker.restoreFromSnapshot(snapshot);
 
     final progress = _trackingCoordinator
@@ -211,6 +219,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         snapshot: snapshot,
         progress: progress,
         promptBatteryOptimizationOem: null,
+        initialHeading: resumeHeading,
       ),
     );
 
@@ -275,9 +284,16 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     _lastRerouteTime = null;
     _lastGpsTimestamp = null;
-    _prevFixLat = null;
-    _prevFixLon = null;
+    _prevFixLat = event.origin.lat;
+    _prevFixLon = event.origin.lon;
     _prevFixTime = null;
+    final initialHeading = MapGeometryUtils.computeRouteLookaheadBearing(
+      points: event.initialRoute.points,
+      segmentIndex: 0,
+      currentLat: event.origin.lat,
+      currentLon: event.origin.lon,
+    );
+    _lastReliableMotionBearing = initialHeading;
     _consecutiveOffRouteTicks = 0;
     _metricsTracker.reset();
     final initialProgress = _trackingCoordinator.initializeProgress(
@@ -296,6 +312,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         profile: event.profile,
         initialProgress: initialProgress,
         promptBatteryOptimizationOem: promptOem,
+        initialHeading: initialHeading,
       ),
     );
 
@@ -408,15 +425,44 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       return;
     }
 
+    final isFirstGpsFix = _prevFixTime == null;
+    final prevLat = _prevFixLat;
+    final prevLon = _prevFixLon;
+    final stepMovedMeters = (prevLat != null && prevLon != null)
+        ? MapGeometryUtils.haversineDistanceMeters(
+            prevLat,
+            prevLon,
+            event.latitude,
+            event.longitude,
+          )
+        : 0.0;
+    if (stepMovedMeters >= 2.0 && prevLat != null && prevLon != null) {
+      _lastReliableMotionBearing = MapGeometryUtils.calculateBearing(
+        prevLat,
+        prevLon,
+        event.latitude,
+        event.longitude,
+      );
+    }
+
     _prevFixLat = event.latitude;
     _prevFixLon = event.longitude;
     _prevFixTime = nowTime;
+
+    // Lọc bỏ heading = 0.0 mặc định của Android Location.getBearing() khi chip GPS
+    // không xuất bearing (tránh khóa cứng bản đồ ở hướng Bắc 0°).
+    final double? validSensorHeading = (event.heading != null &&
+            event.heading!.isFinite &&
+            event.heading! > 0.0 &&
+            event.heading! <= 360.0)
+        ? event.heading
+        : null;
 
     // Dùng trực tiếp tọa độ OS Fused (không qua Kalman tránh trễ pha ở ngã rẽ),
     // kết hợp Quy tắc 3 (Zero-Velocity Clamp) để khóa trôi GPS khi dừng đèn đỏ.
     double trackingLat = event.latitude;
     double trackingLon = event.longitude;
-    double? effectiveHeading = event.heading;
+    bool isStationaryClamped = false;
     if (effectiveSpeedMps != null &&
         effectiveSpeedMps < _stationarySpeedMps &&
         state.currentLat != null &&
@@ -430,7 +476,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       if (movedMeters < _stationaryDriftClampMeters) {
         trackingLat = state.currentLat!;
         trackingLon = state.currentLon!;
-        effectiveHeading = state.currentHeading ?? event.heading;
+        isStationaryClamped = true;
       }
     }
 
@@ -456,6 +502,49 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       hasMoved: _metricsTracker.hasMoved,
       accuracyMeters: accuracy,
     );
+
+    // 1b. Chọn hướng di chuyển (effectiveHeading) chuẩn Google Maps:
+    // - Khi đang đứng yên bị Zero-Velocity Clamp: khóa hướng hiện tại (không xoay
+    //   loạn do nhiễu GPS); nếu là fix đầu tiên có sensor heading hợp lệ thì lấy nó.
+    // - Khi đang di chuyển bám tuyến: ưu tiên hướng nhìn trước 22m trên đường (routeBearing)
+    //   nếu vector di chuyển thực tế cùng chiều (<= 105°), giúp bản đồ thẳng tắp
+    //   theo lòng đường và bo cua mượt. Nếu quay đầu ngược chiều (> 105°) thì xoay
+    //   theo hướng chạy thật (motionCandidate).
+    // - Khi lệch tuyến: dùng vector di chuyển GPS thực tế (hoặc sensorHeading hợp lệ).
+    final routeBearing = MapGeometryUtils.computeRouteLookaheadBearing(
+      points: state.currentRoute!.points,
+      segmentIndex: tick.segmentIndex,
+      currentLat: tick.snappedLat ?? trackingLat,
+      currentLon: tick.snappedLon ?? trackingLon,
+    );
+    final double? motionCandidate = stepMovedMeters >= 2.0
+        ? _lastReliableMotionBearing
+        : (validSensorHeading ??
+            _lastReliableMotionBearing ??
+            state.currentHeading);
+
+    final double? effectiveHeading;
+    if (isStationaryClamped) {
+      effectiveHeading = isFirstGpsFix
+          ? (validSensorHeading ?? state.currentHeading ?? routeBearing)
+          : (state.currentHeading ?? routeBearing);
+    } else if (!tick.isOffRoute &&
+        tick.distanceToRoute <= 25.0 &&
+        routeBearing != null) {
+      if (motionCandidate == null || (speedKmh ?? 0.0) < 5.0) {
+        effectiveHeading = routeBearing;
+      } else if (MapGeometryUtils.angularDifferenceDegrees(
+            motionCandidate,
+            routeBearing,
+          ) <=
+          105.0) {
+        effectiveHeading = routeBearing;
+      } else {
+        effectiveHeading = motionCandidate;
+      }
+    } else {
+      effectiveHeading = motionCandidate ?? state.currentHeading;
+    }
 
     // 2. Xử lý khi đã đến đích
     if (tick.isArrived) {
@@ -735,6 +824,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _prevFixLat = null;
     _prevFixLon = null;
     _prevFixTime = null;
+    _lastReliableMotionBearing = null;
     _metricsTracker.reset();
     _consecutiveOffRouteTicks = 0;
     emit(const NavigationState());
@@ -986,6 +1076,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _prevFixLat = null;
     _prevFixLon = null;
     _prevFixTime = null;
+    _lastReliableMotionBearing = null;
     _metricsTracker.reset();
     await _cancelGpsSubscription();
     // Safety: tắt wakelock khi bloc bị dispose
