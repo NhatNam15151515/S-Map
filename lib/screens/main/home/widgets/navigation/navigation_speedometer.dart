@@ -33,7 +33,11 @@ class NavigationSpeedometer extends StatelessWidget {
           prev.currentInstruction?.maxSpeedKmh !=
               curr.currentInstruction?.maxSpeedKmh ||
           prev.distanceToNextInstruction != curr.distanceToNextInstruction ||
-          prev.nextInstruction != curr.nextInstruction,
+          prev.nextInstruction != curr.nextInstruction ||
+          prev.routeHazards != curr.routeHazards ||
+          prev.currentSegmentIndex != curr.currentSegmentIndex ||
+          prev.displayLat != curr.displayLat ||
+          prev.displayLon != curr.displayLon,
       builder: (context, state) {
         final speedStr = RouteFormatHelper.formatSpeed(state.currentSpeedKmh);
         final speedLimit = state.currentSpeedLimit;
@@ -166,6 +170,10 @@ class _RoadWarningSignBadge extends StatelessWidget {
 
   IconData get _icon {
     switch (type) {
+      case SpeedLimitAlertType.speedCamera:
+        return Icons.videocam_rounded;
+      case SpeedLimitAlertType.railwayCrossing:
+        return Icons.train_rounded;
       case SpeedLimitAlertType.sharpTurnLeft:
         return Icons.turn_sharp_left_rounded;
       case SpeedLimitAlertType.sharpTurnRight:

@@ -184,6 +184,17 @@ class VoiceGuidanceService {
               );
             }
             break;
+          case SpeedLimitAlertType.speedCamera:
+          case SpeedLimitAlertType.railwayCrossing:
+            final msg = VoiceInstructionBuilder.buildTrafficHazardWarning(
+              hazardKey: alert.type.name,
+              maxSpeedKmh: alert.limitKmh,
+              distanceMeters: alert.distanceMeters,
+            );
+            if (msg.isNotEmpty) {
+              _speak(msg, bypassCooldown: true);
+            }
+            break;
           case SpeedLimitAlertType.tunnel:
           case SpeedLimitAlertType.ferry:
           case SpeedLimitAlertType.roundabout:

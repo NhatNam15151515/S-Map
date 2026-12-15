@@ -103,6 +103,26 @@ class VoiceInstructionBuilder {
     }
   }
 
+  /// Câu cảnh báo camera bắn tốc độ hoặc giao cắt đường sắt (trước 50–100m).
+  static String buildTrafficHazardWarning({
+    required String hazardKey,
+    double? maxSpeedKmh,
+    double? distanceMeters,
+  }) {
+    final distBucket = (distanceMeters ?? 80.0) >= 75.0 ? 100 : 50;
+    switch (hazardKey) {
+      case 'speedCamera':
+        if (maxSpeedKmh != null) {
+          return 'Phía trước $distBucket mét có camera giám sát tốc độ ${maxSpeedKmh.round()} ki-lô-mét trên giờ';
+        }
+        return 'Phía trước $distBucket mét có camera giám sát tốc độ, chú ý tốc độ';
+      case 'railwayCrossing':
+        return 'Phía trước $distBucket mét có đường sắt cắt ngang, chú ý quan sát';
+      default:
+        return '';
+    }
+  }
+
   // ============================================================
   // Private helpers
   // ============================================================

@@ -75,6 +75,9 @@ class NavigationState extends Equatable {
   // Active trip resume prompt
   final ActiveTripSnapshot? pendingResumeSession;
 
+  // Offline OSM traffic hazards matched along the current route corridor
+  final List<MatchedRouteHazard> routeHazards;
+
   const NavigationState({
     this.status = NavigationStatus.initial,
     this.currentRoute,
@@ -118,6 +121,7 @@ class NavigationState extends Equatable {
     this.errorMessageKey,
     this.promptBatteryOptimizationOem,
     this.pendingResumeSession,
+    this.routeHazards = const [],
   });
 
   /// Toạ độ hiển thị tối ưu: Ưu tiên toạ độ đã được snap vào tim đường nếu đang on-route,
@@ -208,6 +212,7 @@ class NavigationState extends Equatable {
     bool clearPromptBatteryOptimization = false,
     ActiveTripSnapshot? pendingResumeSession,
     bool clearPendingResumeSession = false,
+    List<MatchedRouteHazard>? routeHazards,
   }) {
     return NavigationState(
       status: status ?? this.status,
@@ -283,6 +288,7 @@ class NavigationState extends Equatable {
       pendingResumeSession: clearPendingResumeSession
           ? null
           : (pendingResumeSession ?? this.pendingResumeSession),
+      routeHazards: routeHazards ?? this.routeHazards,
     );
   }
 
@@ -330,6 +336,7 @@ class NavigationState extends Equatable {
     errorMessageKey,
     promptBatteryOptimizationOem,
     pendingResumeSession,
+    routeHazards,
   ];
 
   /// Chuyển đổi trạng thái sang ActiveTripSnapshot để lưu vào bộ nhớ tạm
@@ -572,6 +579,7 @@ class NavigationState extends Equatable {
       remainingDurationMs: newProgress.remainingDurationMs,
       isPreAnnounced: newProgress.isPreAnnounced,
       messageKey: messageKey,
+      routeHazards: const [],
       clearError: true,
     );
   }

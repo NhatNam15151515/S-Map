@@ -58,7 +58,9 @@ class _NavigationVoiceListenerState extends State<NavigationVoiceListener> {
               prev.currentInstructionIndex != curr.currentInstructionIndex ||
               prev.isPreAnnounced != curr.isPreAnnounced ||
               prev.currentSpeedKmh != curr.currentSpeedKmh ||
-              prev.distanceToNextInstruction != curr.distanceToNextInstruction,
+              prev.distanceToNextInstruction !=
+                  curr.distanceToNextInstruction ||
+              prev.routeHazards != curr.routeHazards,
           listener: (context, navState) {
             final prev = _previousNavState;
             _voiceGuidance.onNavigationStateChanged(prev, navState);
