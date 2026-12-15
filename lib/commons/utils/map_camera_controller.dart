@@ -121,17 +121,12 @@ class MapCameraController {
     return RoutingConstants.navZoomHighSpeed;
   }
 
-  final CircularEmaFilter _bearingFilter = CircularEmaFilter(defaultAlpha: 0.25);
+  final CircularEmaFilter _bearingFilter = CircularEmaFilter(defaultAlpha: 0.45);
   double? _lastValidBearing;
+  bool _hasSnappedInitialBearing = false;
 
   /// Cập nhật Camera theo góc nhìn dẫn đường 3D (Heading-up + Tilt + Dynamic Zoom)
-  /// Cập nhật Camera theo góc nhìn dẫn đường 3D (Heading-up + Tilt + Dynamic Zoom)
-  ///
-  /// Áp dụng bộ lọc Circular EMA và chiến lược Sensor Fusion thực thụ (GPS Bearing + Hardware Compass):
-  /// * Tốc độ >= 8.0 km/h: Ưu tiên GPS motion vector (gpsHeading) vì độ ổn định cực cao khi chuyển động (alpha = 0.25).
-  /// * Tốc độ từ 3.0 đến 8.0 km/h: Chuyển tiếp kết hợp giữa GPS và La bàn (alpha = 0.15).
-  /// * Tốc độ < 3.0 km/h (đứng yên/dừng đèn đỏ): GPS không thể tính vector. Chuyển sang cảm biến La bàn từ trường
-  ///   (compassHeading) với alpha = 0.08 để chống rung chấn tay lái xe máy nhưng vẫn mượt mà xoay theo góc quay đầu xe.
+  /// hoặc 2D hướng Bắc (North-up) nhưng vẫn luôn bám tâm vị trí người dùng.
   void updateNavigationCamera({
     required MapLibreMapController? controller,
     required double lat,
@@ -139,29 +134,48 @@ class MapCameraController {
     required double? gpsHeading,
     double? compassHeading,
     required double? speedKmh,
+    MapOrientationMode orientationMode = MapOrientationMode.headingUp,
+    bool snapImmediately = false,
     double tilt = RoutingConstants.navCameraTilt,
   }) {
     if (controller == null) return;
     final zoom = calculateDynamicZoom(speedKmh);
 
-    final double targetBearing;
-    final double alpha;
-
-    if (gpsHeading != null && (speedKmh == null || speedKmh >= 8.0)) {
-      targetBearing = gpsHeading;
-      alpha = 0.25;
-      _lastValidBearing = gpsHeading;
-    } else if (speedKmh != null && speedKmh >= 3.0) {
-      targetBearing = gpsHeading ?? compassHeading ?? _lastValidBearing ?? 0.0;
-      alpha = 0.15;
-      if (gpsHeading != null) _lastValidBearing = gpsHeading;
-    } else {
-      // Khi dừng đèn đỏ hoặc đứng yên: Ưu tiên la bàn phần cứng (compassHeading)
-      targetBearing = compassHeading ?? _lastValidBearing ?? gpsHeading ?? 0.0;
-      alpha = 0.08;
+    if (orientationMode == MapOrientationMode.northUp) {
+      controller.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(
+            target: LatLng(lat, lon),
+            zoom: zoom,
+            bearing: 0.0,
+            tilt: 0.0,
+          ),
+        ),
+        duration: snapImmediately
+            ? const Duration(milliseconds: 350)
+            : const Duration(milliseconds: 750),
+      );
+      return;
     }
 
-    final effectiveBearing = _bearingFilter.filter(targetBearing, alpha: alpha);
+    final double targetBearing;
+    if (gpsHeading != null && gpsHeading.isFinite) {
+      targetBearing = (gpsHeading % 360.0 + 360.0) % 360.0;
+      _lastValidBearing = targetBearing;
+    } else if (compassHeading != null && compassHeading.isFinite) {
+      targetBearing = (compassHeading % 360.0 + 360.0) % 360.0;
+    } else {
+      targetBearing = _lastValidBearing ?? 0.0;
+    }
+
+    final double effectiveBearing;
+    if (snapImmediately || !_hasSnappedInitialBearing) {
+      _bearingFilter.reset();
+      effectiveBearing = _bearingFilter.filter(targetBearing, alpha: 1.0);
+      _hasSnappedInitialBearing = true;
+    } else {
+      effectiveBearing = _bearingFilter.filter(targetBearing, alpha: 0.45);
+    }
 
     controller.animateCamera(
       CameraUpdate.newCameraPosition(
@@ -172,6 +186,9 @@ class MapCameraController {
           tilt: tilt,
         ),
       ),
+      duration: snapImmediately
+          ? const Duration(milliseconds: 400)
+          : const Duration(milliseconds: 800),
     );
   }
 
@@ -179,6 +196,7 @@ class MapCameraController {
   void reset() {
     lastSearchedBounds = null;
     _lastValidBearing = null;
+    _hasSnappedInitialBearing = false;
     _bearingFilter.reset();
   }
 }

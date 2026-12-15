@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:s_map/commons/blocs/blocs.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
@@ -55,6 +56,7 @@ class HomeMapSyncCoordinator {
     BuildContext context,
     MapDisplayState state,
   ) async {
+    final navBloc = context.read<NavigationBloc>();
     onApplyMapStyle(state.styleString);
     final action = state.cameraAction;
     if (action != null &&
@@ -71,6 +73,32 @@ class HomeMapSyncCoordinator {
         state.errorMessageKey != null) {
       onError(tr(state.errorMessageKey!));
     }
+    if (state.isNavigationMode && state.isFollowingUser) {
+      final navState = navBloc.state;
+      if (navState.isNavigating) {
+        syncNavigationCameraNow(navState, snapImmediately: true);
+      }
+    }
+  }
+
+  /// Đồng bộ camera 3D dẫn đường ngay lập tức tới vị trí & hướng hiện tại.
+  void syncNavigationCameraNow(
+    NavigationState navState, {
+    bool snapImmediately = false,
+  }) {
+    final targetLat = navState.displayLat ?? navState.origin?.lat;
+    final targetLon = navState.displayLon ?? navState.origin?.lon;
+    if (targetLat == null || targetLon == null) return;
+    cameraController.updateNavigationCamera(
+      controller: getMapController(),
+      lat: targetLat,
+      lon: targetLon,
+      gpsHeading: navState.currentHeading,
+      compassHeading: displayCubit.state.compassHeading,
+      speedKmh: navState.currentSpeedKmh,
+      orientationMode: displayCubit.state.orientationMode,
+      snapImmediately: snapImmediately,
+    );
   }
 
   void onViewportSearchStateChanged(
@@ -137,9 +165,12 @@ class HomeMapSyncCoordinator {
     final mapController = getMapController();
     final gen = ++_navListenerGeneration;
     if (navState.isNavigating) {
-      if (!_didAutoFollowNavigation) {
+      final isFirstNavTick = !_didAutoFollowNavigation;
+      if (isFirstNavTick) {
         _didAutoFollowNavigation = true;
-        displayCubit.resumeUserFollowing();
+        cameraController.reset();
+        displayCubit.startNavigationFollowing();
+        syncNavigationCameraNow(navState, snapImmediately: true);
       }
       if (navState.currentRoute != null &&
           navState.currentRoute != getRenderedNavRoute() &&
@@ -158,16 +189,11 @@ class HomeMapSyncCoordinator {
         if (isSuccess) setRenderedNavRoute(navState.currentRoute);
       }
       if (!isMounted() || gen != _navListenerGeneration) return;
-      if (navState.currentLat != null && navState.currentLon != null) {
-        if (displayCubit.state.isFollowingUser) {
-          cameraController.updateNavigationCamera(
-            controller: mapController,
-            lat: navState.displayLat ?? navState.currentLat!,
-            lon: navState.displayLon ?? navState.currentLon!,
-            gpsHeading: navState.currentHeading,
-            compassHeading: displayCubit.state.compassHeading,
-            speedKmh: navState.currentSpeedKmh,
-          );
+      final effectiveLat = navState.displayLat ?? navState.currentLat;
+      final effectiveLon = navState.displayLon ?? navState.currentLon;
+      if (effectiveLat != null && effectiveLon != null) {
+        if (displayCubit.state.isFollowingUser && !isFirstNavTick) {
+          syncNavigationCameraNow(navState);
         }
         if (navState.currentRoute != null &&
             navState.currentRoute == getRenderedNavRoute() &&
@@ -176,15 +202,19 @@ class HomeMapSyncCoordinator {
             controller: mapController,
             rawPoints: navState.currentRoute!.points,
             currentSegmentIndex: navState.currentSegmentIndex,
-            currentLat: navState.displayLat ?? navState.currentLat,
-            currentLon: navState.displayLon ?? navState.currentLon,
+            currentLat: effectiveLat,
+            currentLon: effectiveLon,
             isOffRoute: navState.isOffRoute,
           );
         }
       }
     } else if (navState.status == NavigationStatus.stopped ||
         navState.status == NavigationStatus.initial) {
-      _didAutoFollowNavigation = false;
+      if (_didAutoFollowNavigation) {
+        _didAutoFollowNavigation = false;
+        cameraController.reset();
+        displayCubit.stopNavigationFollowing();
+      }
       setRenderedNavRoute(null);
       await routeManager.clearRoute(mapController);
       if (!isMounted() || gen != _navListenerGeneration) return;
@@ -192,7 +222,11 @@ class HomeMapSyncCoordinator {
         await symbolManager.restoreSearchResultMarkers(mapController);
       }
     } else if (navState.status == NavigationStatus.arrived) {
-      _didAutoFollowNavigation = false;
+      if (_didAutoFollowNavigation) {
+        _didAutoFollowNavigation = false;
+        cameraController.reset();
+        displayCubit.stopNavigationFollowing();
+      }
       await onRefreshMemoryMarkers();
     }
   }

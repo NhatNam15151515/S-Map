@@ -36,6 +36,16 @@ class FakeSharedPreferences implements ISharedPreferences {
   Future<void> saveOnboardingCompleted(bool value) async {
     _onboardingCompleted = value;
   }
+
+  bool _speedAlertVoiceEnabled = true;
+
+  @override
+  Future<bool> getSpeedAlertVoiceEnabled() async => _speedAlertVoiceEnabled;
+
+  @override
+  Future<void> saveSpeedAlertVoiceEnabled(bool value) async {
+    _speedAlertVoiceEnabled = value;
+  }
 }
 
 Widget createSettingsTestApp({

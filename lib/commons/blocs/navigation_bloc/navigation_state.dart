@@ -373,6 +373,7 @@ class NavigationState extends Equatable {
     required String profile,
     required InstructionProgress initialProgress,
     required DeviceOemType? promptBatteryOptimizationOem,
+    double? initialHeading,
   }) {
     return NavigationState(
       status: NavigationStatus.navigating,
@@ -383,6 +384,14 @@ class NavigationState extends Equatable {
       destination: destination,
       destinationName: destinationName,
       profile: profile,
+      currentLat: origin.lat,
+      currentLon: origin.lon,
+      filteredLat: origin.lat,
+      filteredLon: origin.lon,
+      snappedLat: origin.lat,
+      snappedLon: origin.lon,
+      isSnappedToRoute: true,
+      currentHeading: initialHeading,
       currentSegmentIndex: 0,
       distanceToRoute: 0.0,
       isOffRoute: false,
@@ -405,7 +414,10 @@ class NavigationState extends Equatable {
     required ActiveTripSnapshot snapshot,
     required InstructionProgress progress,
     required DeviceOemType? promptBatteryOptimizationOem,
+    double? initialHeading,
   }) {
+    final resumeLat = snapshot.lastKnownLat ?? snapshot.origin.lat;
+    final resumeLon = snapshot.lastKnownLon ?? snapshot.origin.lon;
     return NavigationState(
       status: NavigationStatus.navigating,
       currentRoute: snapshot.initialRoute,
@@ -416,8 +428,14 @@ class NavigationState extends Equatable {
       destination: snapshot.destination,
       destinationName: snapshot.destinationName,
       profile: snapshot.profile,
-      currentLat: snapshot.lastKnownLat,
-      currentLon: snapshot.lastKnownLon,
+      currentLat: resumeLat,
+      currentLon: resumeLon,
+      filteredLat: resumeLat,
+      filteredLon: resumeLon,
+      snappedLat: resumeLat,
+      snappedLon: resumeLon,
+      isSnappedToRoute: true,
+      currentHeading: initialHeading,
       currentSegmentIndex: snapshot.currentSegmentIndex,
       distanceToRoute: 0.0,
       isOffRoute: false,
