@@ -146,3 +146,18 @@ class DiscardActiveSession extends NavigationEvent {
 class SaveActiveSessionSnapshot extends NavigationEvent {
   const SaveActiveSessionSnapshot();
 }
+
+/// Nội bộ: cập nhật danh sách điểm cảnh báo giao thông (camera tốc độ, đường sắt)
+/// đã đối chiếu vào hành lang tuyến đường hiện tại.
+class RouteTrafficHazardsLoaded extends NavigationEvent {
+  final List<MatchedRouteHazard> hazards;
+  final int requestGeneration;
+
+  const RouteTrafficHazardsLoaded({
+    required this.hazards,
+    required this.requestGeneration,
+  });
+
+  @override
+  List<Object?> get props => [hazards, requestGeneration];
+}

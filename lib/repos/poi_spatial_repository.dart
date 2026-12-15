@@ -166,4 +166,75 @@ mixin _PoiSpatialSearch on _PoiRepositoryCore {
     }
   }
 
+  Database? _checkedHazardsDb;
+  bool _hasTrafficHazardsTable = false;
+
+  Future<bool> _supportsTrafficHazards(Database db) async {
+    if (identical(_checkedHazardsDb, db)) {
+      return _hasTrafficHazardsTable;
+    }
+    try {
+      final rows = await db.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'traffic_hazards' LIMIT 1",
+      );
+      _checkedHazardsDb = db;
+      _hasTrafficHazardsTable = rows.isNotEmpty;
+    } catch (_) {
+      _checkedHazardsDb = db;
+      _hasTrafficHazardsTable = false;
+    }
+    return _hasTrafficHazardsTable;
+  }
+
+  @override
+  Future<List<TrafficHazardModel>> findTrafficHazardsInBounds({
+    required double minLat,
+    required double maxLat,
+    required double minLon,
+    required double maxLon,
+  }) async {
+    try {
+      final db = await _getDb();
+      if (!await _supportsTrafficHazards(db)) {
+        return const [];
+      }
+      List<Map<String, Object?>> rows;
+      try {
+        rows = await db.rawQuery(
+          '''
+          SELECT h.id, h.osm_id, h.hazard_type, h.lat, h.lon,
+                 h.max_speed_kmh, h.direction_deg, h.name
+          FROM traffic_hazards_rtree r
+          JOIN traffic_hazards h ON h.id = r.id
+          WHERE r.min_lat <= ? AND r.max_lat >= ?
+            AND r.min_lon <= ? AND r.max_lon >= ?
+          ''',
+          [maxLat, minLat, maxLon, minLon],
+        );
+      } catch (_) {
+        rows = await db.query(
+          'traffic_hazards',
+          columns: const [
+            'id',
+            'osm_id',
+            'hazard_type',
+            'lat',
+            'lon',
+            'max_speed_kmh',
+            'direction_deg',
+            'name',
+          ],
+          where: 'lat >= ? AND lat <= ? AND lon >= ? AND lon <= ?',
+          whereArgs: [minLat, maxLat, minLon, maxLon],
+        );
+      }
+      return rows
+          .map(TrafficHazardModel.fromMap)
+          .whereType<TrafficHazardModel>()
+          .toList();
+    } catch (e) {
+      DLog.warning('⚠️ [PoiRepository] Không thể đọc traffic_hazards: $e');
+      return const [];
+    }
+  }
 }

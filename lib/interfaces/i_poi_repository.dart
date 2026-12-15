@@ -81,6 +81,16 @@ abstract class IPoiRepository {
 
   /// Lấy danh sách các đơn vị hành chính trong CSDL (cấp 4: tỉnh, cấp 6: quận/huyện)
   Future<List<AdminUnitModel>> getAdminUnits({int? level}) async => const [];
+
+  /// Tìm các điểm cảnh báo giao thông (camera bắn tốc độ, giao cắt đường sắt)
+  /// nằm trong Bounding Box bằng chỉ mục R*Tree `traffic_hazards_rtree`.
+  Future<List<TrafficHazardModel>> findTrafficHazardsInBounds({
+    required double minLat,
+    required double maxLat,
+    required double minLon,
+    required double maxLon,
+  }) async =>
+      const [];
 }
 
 extension PoiRepositoryBatchExtension on IPoiRepository {

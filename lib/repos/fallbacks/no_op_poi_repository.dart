@@ -79,5 +79,13 @@ class NoOpPoiRepository implements IPoiRepository {
   @override
   Future<List<AdminUnitModel>> getAdminUnits({int? level}) async => [];
 
+  @override
+  Future<List<TrafficHazardModel>> findTrafficHazardsInBounds({
+    required double minLat,
+    required double maxLat,
+    required double minLon,
+    required double maxLon,
+  }) async => const [];
+
   Future<List<PoiModel>> getPoisByIds(List<int> ids) async => [];
 }

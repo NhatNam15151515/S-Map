@@ -42,6 +42,11 @@ from config import (
     RAW_PBF,
     POI_DB_DIR as OUTPUT_DIR,
 )
+from traffic_hazards_extractor import (
+    ensure_traffic_hazards_schema,
+    extract_traffic_hazard_from_tags,
+    insert_traffic_hazards,
+)
 
 ADMIN_ALIAS_FILE = Path(__file__).with_name("admin_aliases.json")
 
@@ -729,6 +734,7 @@ class POIExtractorHandler(osmium.SimpleHandler):
         super().__init__()
         self.bbox = bbox  # (min_lon, min_lat, max_lon, max_lat)
         self.pois = []
+        self.traffic_hazards = []
         self._street_accumulators = {}
 
     def _is_in_bbox(self, lat, lon):
@@ -877,16 +883,21 @@ class POIExtractorHandler(osmium.SimpleHandler):
             self.pois.append(record)
 
     def node(self, n):
-        # Kiểm tra xem có thuộc các tag POI quan tâm không
-        has_poi_tag = any(k in n.tags for k in POI_TAG_KEYS) or n.tags.get("highway") == "bus_stop"
-        if not has_poi_tag and not self._has_complete_address(n.tags):
-            return
-
         if not n.location.valid():
             return
 
         lat, lon = n.location.lat, n.location.lon
         if not self._is_in_bbox(lat, lon):
+            return
+
+        # Trích xuất song song điểm cảnh báo giao thông (camera tốc độ / đường sắt đồng mức)
+        hazard = extract_traffic_hazard_from_tags(f"n{n.id}", n.tags, lat, lon)
+        if hazard is not None:
+            self.traffic_hazards.append(hazard)
+
+        # Kiểm tra xem có thuộc các tag POI quan tâm không
+        has_poi_tag = any(k in n.tags for k in POI_TAG_KEYS) or n.tags.get("highway") == "bus_stop"
+        if not has_poi_tag and not self._has_complete_address(n.tags):
             return
 
         record = self._build_record(
@@ -928,8 +939,8 @@ class POIExtractorHandler(osmium.SimpleHandler):
             self.pois.append(record)
 
 
-def create_sqlite_poi_database(db_path: Path, pois: list):
-    """Tạo file SQLite POI database chứa bảng chính, bảng FTS5 và bảng R*Tree."""
+def create_sqlite_poi_database(db_path: Path, pois: list, traffic_hazards: list | None = None):
+    """Tạo file SQLite POI database chứa bảng chính, bảng FTS5, R*Tree và bảng traffic_hazards."""
     if db_path.exists():
         db_path.unlink()
 
@@ -1018,6 +1029,11 @@ def create_sqlite_poi_database(db_path: Path, pois: list):
     # Index bổ sung cho category và lat/lon
     cursor.execute("CREATE INDEX idx_poi_category ON poi(category);")
     cursor.execute("CREATE INDEX idx_poi_name_ascii ON poi(name_ascii);")
+
+    # 4. Bảng cảnh báo giao thông `traffic_hazards` + R*Tree (Issue #136)
+    ensure_traffic_hazards_schema(conn)
+    if traffic_hazards:
+        insert_traffic_hazards(conn, traffic_hazards)
 
     conn.commit()
     # Ship a self-contained database without WAL sidecar files.
@@ -1175,6 +1191,7 @@ def process_region(
     output_dir.mkdir(parents=True, exist_ok=True)
     out_db_path = output_dir / f"{region_key}_poi.db"
 
+    osm_hazards = []
     if reuse_existing_osm_db:
         print(f"⚡ Đọc lại OSM POI database có sẵn: {out_db_path.name}", flush=True)
         osm_pois = load_osm_pois_from_database(out_db_path)
@@ -1194,8 +1211,12 @@ def process_region(
         osmium.apply(str(RAW_PBF), location_handler, handler)
         handler.add_street_records()
         extract_time = time.time() - start_time
-        print(f"⚡ Trích xuất xong {len(handler.pois):,} POIs trong {extract_time:.2f}s")
+        print(
+            f"⚡ Trích xuất xong {len(handler.pois):,} POIs & "
+            f"{len(handler.traffic_hazards):,} điểm cảnh báo trong {extract_time:.2f}s"
+        )
         osm_pois = handler.pois
+        osm_hazards = handler.traffic_hazards
 
     overture_stats = {
         "overture_input": 0,
@@ -1220,7 +1241,7 @@ def process_region(
 
     # Tạo SQLite Database
     print(f"💾 Đang ghi SQLite DB + FTS5 + R*Tree vào {out_db_path.name}...")
-    create_sqlite_poi_database(out_db_path, pois)
+    create_sqlite_poi_database(out_db_path, pois, traffic_hazards=osm_hazards)
     if overture_stats["overture_input"]:
         print(
             "🔀 Overture: "

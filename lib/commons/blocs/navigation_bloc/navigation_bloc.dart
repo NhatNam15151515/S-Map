@@ -28,6 +28,7 @@ export 'navigation_state.dart';
 /// * Ủy quyền tính toán toạ độ và snap cho [NavigationTrackingCoordinator].
 class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   final IRoutingRepository _routingRepository;
+  final IPoiRepository? _poiRepository;
   final ILocationService _locationService;
 
   // Domain Subsystems
@@ -52,6 +53,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
   /// Optional global default service resolvers set by the composition root
   static ILocationService? defaultLocationService;
+  static IPoiRepository? defaultPoiRepository;
   static ITurnByTurnEngine? defaultTurnByTurnEngine;
   static IDeviceInfoService? defaultDeviceInfoService;
   static IActiveTripService? defaultActiveTripService;
@@ -72,6 +74,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   NavigationBloc({
     required IRoutingRepository routingRepository,
     required ITripRepository tripRepository,
+    IPoiRepository? poiRepository,
     ILocationService? locationService,
     IOffRouteDetector? offRouteDetector,
     ITurnByTurnEngine? turnByTurnEngine,
@@ -83,6 +86,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     NavigationDevicePolicy? devicePolicy,
     NavigationTrackingCoordinator? trackingCoordinator,
   }) : _routingRepository = routingRepository,
+       _poiRepository = poiRepository ?? defaultPoiRepository,
        _locationService =
            locationService ??
            defaultLocationService ??
@@ -138,6 +142,52 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       _onSaveActiveSessionSnapshot,
       transformer: sequential(),
     );
+    on<RouteTrafficHazardsLoaded>(_onRouteTrafficHazardsLoaded);
+  }
+
+  void _onRouteTrafficHazardsLoaded(
+    RouteTrafficHazardsLoaded event,
+    Emitter<NavigationState> emit,
+  ) {
+    if (!state.isNavigating || event.requestGeneration != _requestGeneration) {
+      return;
+    }
+    emit(state.copyWith(routeHazards: event.hazards));
+  }
+
+  Future<void> _prefetchTrafficHazardsForRoute(
+    RouteResult route,
+    int generation,
+  ) async {
+    final repo = _poiRepository;
+    if (repo == null || route.points.length < 2) return;
+    final bounds = TrafficHazardRouteMatcher.computeExpandedRouteBounds(
+      route.points,
+    );
+    if (bounds == null) return;
+
+    try {
+      final candidates = await repo.findTrafficHazardsInBounds(
+        minLat: bounds.minLat,
+        maxLat: bounds.maxLat,
+        minLon: bounds.minLon,
+        maxLon: bounds.maxLon,
+      );
+      if (isClosed || generation != _requestGeneration) return;
+      final matched = TrafficHazardRouteMatcher.matchHazardsToRoute(
+        routePoints: route.points,
+        candidates: candidates,
+      );
+      if (isClosed || generation != _requestGeneration) return;
+      add(
+        RouteTrafficHazardsLoaded(
+          hazards: matched,
+          requestGeneration: generation,
+        ),
+      );
+    } catch (e) {
+      DLog.warning('⚠️ [NavigationBloc] Prefetch traffic hazards failed: $e');
+    }
   }
 
   ActiveTripSnapshot? _buildSnapshotFromState() =>
@@ -236,6 +286,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         LocaleKeys.routing_destination_fallback.tr();
     _listenGpsStream(destName);
     _requestNotificationPermissionInBackground();
+    unawaited(_prefetchTrafficHazardsForRoute(snapshot.initialRoute, generation));
   }
 
   Future<void> _onDiscardActiveSession(
@@ -328,6 +379,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         event.destinationName ?? LocaleKeys.routing_destination_fallback.tr();
     _listenGpsStream(destName);
     _requestNotificationPermissionInBackground();
+    unawaited(_prefetchTrafficHazardsForRoute(event.initialRoute, generation));
   }
 
   void _requestNotificationPermissionInBackground() {
@@ -713,6 +765,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
           ),
         );
         add(const SaveActiveSessionSnapshot());
+        unawaited(_prefetchTrafficHazardsForRoute(newRoute, generation));
       } else {
         DLog.error(
           '❌ [NavigationBloc] Reroute calculation failed: ${newRoute.errorMessage}',

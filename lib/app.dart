@@ -44,6 +44,7 @@ class _MyAppState extends State<MyApp> {
     navigationBloc = NavigationBloc(
       routingRepository: AppReposProvider.instance.routingRepos,
       tripRepository: AppReposProvider.instance.tripRepos,
+      poiRepository: AppReposProvider.instance.poiRepos,
     );
     syncBloc = SyncBloc(
       authService: FirebaseAuthService.instance,

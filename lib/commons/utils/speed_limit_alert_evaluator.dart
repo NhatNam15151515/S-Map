@@ -1,9 +1,12 @@
 import 'package:s_map/commons/blocs/navigation_bloc/navigation_state.dart';
+import 'package:s_map/commons/utils/traffic_hazard_route_matcher.dart';
 import 'package:s_map/models/models.dart';
 
 enum SpeedLimitAlertType {
   upcomingLimit,
   overSpeed,
+  speedCamera,
+  railwayCrossing,
   sharpTurnLeft,
   sharpTurnRight,
   roundabout,
@@ -43,24 +46,71 @@ class SpeedLimitAlertEvaluator {
   static const double roundaboutMaxMeters = 80.0;
   static const double tunnelMaxMeters = 80.0;
   static const double ferryMaxMeters = 100.0;
+  static const double hazardAlertMinMeters = 15.0;
+  static const double hazardAlertMaxMeters = 100.0;
   static const Duration overSpeedCooldown = Duration(seconds: 15);
 
   DateTime? _lastOverSpeedWarningAt;
   bool _wasOverSpeed = false;
   int? _lastAnnouncedUpcomingLimitIndex;
   int? _lastAnnouncedRoadSignIndex;
+  final Set<int> _announcedHazardIds = <int>{};
 
   void reset() {
     _lastOverSpeedWarningAt = null;
     _wasOverSpeed = false;
     _lastAnnouncedUpcomingLimitIndex = null;
     _lastAnnouncedRoadSignIndex = null;
+    _announcedHazardIds.clear();
+  }
+
+  /// Tìm điểm cảnh báo giao thông OSM (camera bắn tốc độ / đường sắt đồng mức)
+  /// nằm phía trước trên tuyến trong khoảng `[15m, 100m]`.
+  static ({MatchedRouteHazard matched, double aheadMeters})?
+      resolveUpcomingTrafficHazard(NavigationState state) {
+    if (!state.isNavigating ||
+        state.isOffRoute ||
+        state.routeHazards.isEmpty ||
+        state.currentRoute == null ||
+        state.currentRoute!.points.length < 2) {
+      return null;
+    }
+    final lat = state.displayLat;
+    final lon = state.displayLon;
+    if (lat == null || lon == null) return null;
+
+    final riderMeters =
+        TrafficHazardRouteMatcher.computeProgressMetersAlongRoute(
+      routePoints: state.currentRoute!.points,
+      currentSegmentIndex: state.currentSegmentIndex,
+      currentLat: lat,
+      currentLon: lon,
+    );
+
+    for (final item in state.routeHazards) {
+      final ahead = item.routeCumulativeMeters - riderMeters;
+      if (ahead >= hazardAlertMinMeters && ahead <= hazardAlertMaxMeters) {
+        return (matched: item, aheadMeters: ahead);
+      }
+      if (ahead > hazardAlertMaxMeters) {
+        break; // routeHazards đã được sắp xếp tăng dần theo routeCumulativeMeters
+      }
+    }
+    return null;
   }
 
   /// Resolves the active upcoming traffic warning sign (for HUD display)
   /// without mutating evaluator state.
   static SpeedLimitAlertType? resolveUpcomingRoadSign(NavigationState state) {
     if (!state.isNavigating) return null;
+
+    final upcomingHazard = resolveUpcomingTrafficHazard(state);
+    if (upcomingHazard != null) {
+      return upcomingHazard.matched.hazard.type == TrafficHazardType.speedCamera
+          ? SpeedLimitAlertType.speedCamera
+          : SpeedLimitAlertType.railwayCrossing;
+    }
+
     final nextIns = state.nextInstruction;
     if (nextIns == null) return null;
 
@@ -152,9 +202,28 @@ class SpeedLimitAlertEvaluator {
       );
     }
 
-    // 3. Upcoming road warning signs (tunnel, ferry, roundabout, sharp turn, u-turn)
+    // 3. Upcoming OSM traffic hazards (speed camera / railway level crossing, 50-100m ahead)
+    final upcomingHazard = resolveUpcomingTrafficHazard(current);
+    if (upcomingHazard != null) {
+      final hazard = upcomingHazard.matched.hazard;
+      if (!_announcedHazardIds.contains(hazard.id)) {
+        _announcedHazardIds.add(hazard.id);
+        return SpeedLimitAlertDecision(
+          type: hazard.type == TrafficHazardType.speedCamera
+              ? SpeedLimitAlertType.speedCamera
+              : SpeedLimitAlertType.railwayCrossing,
+          limitKmh: hazard.maxSpeedKmh,
+          distanceMeters: upcomingHazard.aheadMeters,
+        );
+      }
+    }
+
+    // 4. Upcoming road warning signs (tunnel, ferry, roundabout, sharp turn, u-turn)
     final roadSign = resolveUpcomingRoadSign(current);
-    if (roadSign != null && _lastAnnouncedRoadSignIndex != nextIdx) {
+    if (roadSign != null &&
+        roadSign != SpeedLimitAlertType.speedCamera &&
+        roadSign != SpeedLimitAlertType.railwayCrossing &&
+        _lastAnnouncedRoadSignIndex != nextIdx) {
       _lastAnnouncedRoadSignIndex = nextIdx;
       return SpeedLimitAlertDecision(
         type: roadSign,
