@@ -78,6 +78,8 @@ void main() async {
   NavigationBloc.defaultDeviceInfoService = DeviceInfoService.instance;
   NavigationBloc.defaultActiveTripService = ActiveTripServiceImpl.instance;
   NavigationBloc.defaultVisitedPoiService = VisitedPoiServiceImpl.instance;
+  NavigationBloc.defaultSpeedLimitContributionService =
+      SpeedLimitContributionServiceImpl.instance;
 
   try {
     await Hive.initFlutter();
@@ -86,6 +88,7 @@ void main() async {
       Hive.openBox<dynamic>(RecentSearchServiceImpl.boxName),
       Hive.openBox<dynamic>(FavoritesServiceImpl.boxName),
       Hive.openBox<dynamic>(VisitedPoiServiceImpl.boxName),
+      Hive.openBox<dynamic>(SpeedLimitContributionServiceImpl.boxName),
     ]);
   } catch (e) {
     debugPrint("Hive initialization notice: $e");

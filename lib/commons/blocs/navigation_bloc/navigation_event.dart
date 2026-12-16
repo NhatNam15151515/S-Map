@@ -161,3 +161,27 @@ class RouteTrafficHazardsLoaded extends NavigationEvent {
   @override
   List<Object?> get props => [hazards, requestGeneration];
 }
+
+/// Người dùng tự điền giới hạn tốc độ thực tế ngay trên HUD (lưu cục bộ Hive).
+class SubmitUserSpeedLimit extends NavigationEvent {
+  final double speedLimitKmh;
+
+  const SubmitUserSpeedLimit({required this.speedLimitKmh});
+
+  @override
+  List<Object?> get props => [speedLimitKmh];
+}
+
+/// Nội bộ: nạp cache danh sách giới hạn tốc độ cục bộ đã lưu trong Hive.
+class LocalSpeedLimitsLoaded extends NavigationEvent {
+  final List<SpeedLimitContributionModel> contributions;
+  final int requestGeneration;
+
+  const LocalSpeedLimitsLoaded({
+    required this.contributions,
+    required this.requestGeneration,
+  });
+
+  @override
+  List<Object?> get props => [contributions, requestGeneration];
+}
