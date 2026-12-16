@@ -47,8 +47,17 @@ class AppCubit extends Cubit<AppState> with WidgetsBindingObserver {
   Future<void> _loadSpeedAlertPreference() async {
     try {
       final enabled = await _sharedPreferences.getSpeedAlertVoiceEnabled();
-      if (!isClosed && enabled != state.speedAlertVoiceEnabled) {
-        emit(state.copyWith(speedAlertVoiceEnabled: enabled));
+      final aiCameraEnabled =
+          await _sharedPreferences.getAiSpeedSignCameraEnabled();
+      if (!isClosed &&
+          (enabled != state.speedAlertVoiceEnabled ||
+              aiCameraEnabled != state.aiSpeedSignCameraEnabled)) {
+        emit(
+          state.copyWith(
+            speedAlertVoiceEnabled: enabled,
+            aiSpeedSignCameraEnabled: aiCameraEnabled,
+          ),
+        );
       }
     } catch (_) {}
   }
@@ -56,6 +65,11 @@ class AppCubit extends Cubit<AppState> with WidgetsBindingObserver {
   void toggleSpeedAlertVoice(bool enabled) {
     emit(state.copyWith(speedAlertVoiceEnabled: enabled));
     _sharedPreferences.saveSpeedAlertVoiceEnabled(enabled);
+  }
+
+  void toggleAiSpeedSignCamera(bool enabled) {
+    emit(state.copyWith(aiSpeedSignCameraEnabled: enabled));
+    _sharedPreferences.saveAiSpeedSignCameraEnabled(enabled);
   }
 
   @override

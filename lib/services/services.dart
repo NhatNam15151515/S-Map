@@ -19,6 +19,7 @@ export 'recent_search_service.dart';
 export 'search_cache_service.dart';
 export 'speech_recognition_service.dart';
 export 'speed_limit_contribution_service.dart';
+export 'speed_sign_detector_service.dart';
 export 'region_download_service.dart';
 export 'remote_config_service.dart';
 export 'routing_service.dart';

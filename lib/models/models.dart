@@ -16,6 +16,7 @@ export 'routing/route_point.dart';
 export 'routing/route_result.dart';
 export 'routing/snapped_road_point.dart';
 export 'routing/speed_limit_contribution_model.dart';
+export 'routing/speed_sign_detection_model.dart';
 export 'routing/traffic_hazard_model.dart';
 export 'routing/trip_chart_data.dart';
 export 'routing/trip_record_model.dart';

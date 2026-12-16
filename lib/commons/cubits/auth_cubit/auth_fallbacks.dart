@@ -66,6 +66,15 @@ class NoOpSharedPreferences implements ISharedPreferences {
   @override
   Future<void> saveSpeedAlertVoiceEnabled(bool value) async =>
       _speedAlertVoiceEnabled = value;
+
+  bool _aiSpeedSignCameraEnabled = false;
+
+  @override
+  Future<bool> getAiSpeedSignCameraEnabled() async => _aiSpeedSignCameraEnabled;
+
+  @override
+  Future<void> saveAiSpeedSignCameraEnabled(bool value) async =>
+      _aiSpeedSignCameraEnabled = value;
 }
 
 /// Fallback / No-Op implementation for ILocalAuthService

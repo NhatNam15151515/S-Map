@@ -171,4 +171,19 @@ class AppSharedPreferences implements ISharedPreferences {
     await initComplete.future;
     await prefs.setBool(speedAlertVoiceEnabledKey, value);
   }
+
+  static const String aiSpeedSignCameraEnabledKey =
+      "ai_speed_sign_camera_enabled";
+
+  @override
+  Future<bool> getAiSpeedSignCameraEnabled() async {
+    await initComplete.future;
+    return prefs.getBool(aiSpeedSignCameraEnabledKey) ?? false;
+  }
+
+  @override
+  Future<void> saveAiSpeedSignCameraEnabled(bool value) async {
+    await initComplete.future;
+    await prefs.setBool(aiSpeedSignCameraEnabledKey, value);
+  }
 }

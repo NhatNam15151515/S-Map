@@ -28,4 +28,10 @@ abstract class ISharedPreferences {
 
   /// Saves whether voice speed-limit alerts are enabled.
   Future<void> saveSpeedAlertVoiceEnabled(bool value);
+
+  /// Returns true if offline AI camera speed-sign detection fallback is enabled (default: false).
+  Future<bool> getAiSpeedSignCameraEnabled();
+
+  /// Saves whether offline AI camera speed-sign detection fallback is enabled.
+  Future<void> saveAiSpeedSignCameraEnabled(bool value);
 }

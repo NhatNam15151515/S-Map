@@ -5,13 +5,16 @@ import android.util.Log
 import com.baseflow.geolocator.GeolocatorLocationService
 import com.vnsmap.app.routing.RoutingConstants
 import com.vnsmap.app.routing.RoutingMethodChannelHandler
+import com.vnsmap.app.vision.SpeedSignDetectorChannelHandler
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
     private var routingMethodChannelHandler: RoutingMethodChannelHandler? = null
+    private var speedSignDetectorHandler: SpeedSignDetectorChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,12 +27,26 @@ class MainActivity : FlutterActivity() {
         val handler = RoutingMethodChannelHandler(context = applicationContext)
         routingMethodChannelHandler = handler
         routingChannel.setMethodCallHandler(handler)
+
+        // Đăng ký MethodChannel + EventChannel cho AI nhận diện biển báo tốc độ offline (#140)
+        val visionHandler = SpeedSignDetectorChannelHandler(context = applicationContext)
+        speedSignDetectorHandler = visionHandler
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SpeedSignDetectorChannelHandler.METHOD_CHANNEL_NAME,
+        ).setMethodCallHandler(visionHandler)
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SpeedSignDetectorChannelHandler.EVENT_CHANNEL_NAME,
+        ).setStreamHandler(visionHandler)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         super.cleanUpFlutterEngine(flutterEngine)
         routingMethodChannelHandler?.close()
         routingMethodChannelHandler = null
+        speedSignDetectorHandler?.close()
+        speedSignDetectorHandler = null
     }
 
     override fun onDestroy() {
