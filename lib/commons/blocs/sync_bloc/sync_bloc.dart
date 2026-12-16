@@ -124,6 +124,10 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
       await _syncRepository.syncPendingSpeedLimits(userId);
       if (isClosed || emit.isDone) return;
 
+      // 4. Đồng bộ batch các đóng góp/chỉnh sửa địa điểm cục bộ (chỉ metadata JSON)
+      await _syncRepository.syncPendingPoiContributions(userId);
+      if (isClosed || emit.isDone) return;
+
       int remainingCount = state.pendingCount;
       try {
         remainingCount = await _syncRepository.getPendingSyncCount();

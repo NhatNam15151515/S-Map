@@ -6,6 +6,10 @@ abstract class ISyncRepository {
   /// lên Firestore `community_speed_limits` (chỉ metadata JSON, không ảnh/video).
   Future<List<String>> syncPendingSpeedLimits(String userId);
 
+  /// Đồng bộ các đóng góp/chỉnh sửa địa điểm cục bộ (`isSynced == false`)
+  /// lên Firestore `community_pois` (chỉ metadata JSON, không ảnh/video).
+  Future<List<String>> syncPendingPoiContributions(String userId);
+
   /// Đưa chuyến đi vào hàng đợi đồng bộ
   Future<void> enqueueTripForSync(String tripId);
 

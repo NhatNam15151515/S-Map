@@ -104,4 +104,10 @@ class NoOpFireStoreService implements IFireStoreService {
     String userId,
     List<SpeedLimitContributionModel> contributions,
   ) async {}
+
+  @override
+  Future<void> syncPoiContributionsBatch(
+    String userId,
+    List<PoiContributionModel> contributions,
+  ) async {}
 }

@@ -815,4 +815,68 @@ class FireStoreService implements IFireStoreService {
       rethrow;
     }
   }
+
+  // --- COMMUNITY POI CONTRIBUTION SYNC METHODS ---
+  @override
+  Future<void> syncPoiContributionsBatch(
+    String userId,
+    List<PoiContributionModel> contributions,
+  ) async {
+    if (contributions.isEmpty) return;
+    if (_fs == null) {
+      throw StateError('Cloud Firestore instance is not initialized.');
+    }
+    try {
+      final fs = _fs!;
+      final communityPois = fs.collection('community_pois');
+      const int chunkSize = 500;
+
+      for (int i = 0; i < contributions.length; i += chunkSize) {
+        final chunk = contributions.sublist(
+          i,
+          (i + chunkSize > contributions.length)
+              ? contributions.length
+              : i + chunkSize,
+        );
+
+        final batch = fs.batch();
+        for (final item in chunk) {
+          final payload = <String, dynamic>{
+            'id': item.id,
+            'userId': userId,
+            if (item.targetPoiKey != null) 'targetPoiKey': item.targetPoiKey,
+            'actionType': item.actionType.toJsonString(),
+            'name': item.name,
+            'nameAscii': item.nameAscii,
+            if (item.category != null) 'category': item.category,
+            if (item.subCategory != null) 'subCategory': item.subCategory,
+            'lat': item.lat,
+            'lon': item.lon,
+            if (item.address != null) 'address': item.address,
+            if (item.street != null) 'street': item.street,
+            if (item.houseNumber != null) 'houseNumber': item.houseNumber,
+            if (item.phone != null) 'phone': item.phone,
+            if (item.openingHours != null) 'openingHours': item.openingHours,
+            if (item.note != null) 'note': item.note,
+            'updatedAt': item.updatedAt.toUtc().toIso8601String(),
+            'syncedAt': FieldValue.serverTimestamp(),
+          };
+          final docId = _safeDocumentId('${userId}_${item.id}');
+          batch.set(
+            communityPois.doc(docId),
+            payload,
+            SetOptions(merge: true),
+          );
+        }
+
+        await batch.commit();
+      }
+      DLog.info(
+        '☁️ [FireStoreService] Đã đồng bộ ${contributions.length} đóng góp địa điểm lên community_pois',
+      );
+    } catch (e) {
+      DLog.error('Firestore syncPoiContributionsBatch error: $e');
+      rethrow;
+    }
+  }
 }

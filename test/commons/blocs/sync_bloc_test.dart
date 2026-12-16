@@ -39,6 +39,17 @@ class MockSyncRepositoryForBloc implements ISyncRepository {
     return const [];
   }
 
+  int poiContributionSyncCallCount = 0;
+
+  @override
+  Future<List<String>> syncPendingPoiContributions(String userId) async {
+    poiContributionSyncCallCount++;
+    if (shouldThrow) {
+      throw Exception('Network disconnected');
+    }
+    return const [];
+  }
+
   @override
   Future<void> enqueueTripForSync(String tripId) async {
     if (!queued.contains(tripId)) {

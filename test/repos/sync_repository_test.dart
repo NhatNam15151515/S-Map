@@ -90,6 +90,7 @@ class MockFireStoreService implements IFireStoreService {
   final List<TripRecordModel> syncedTrips = [];
   final List<TripRecordModel> dailyStatsUpdated = [];
   final List<SpeedLimitContributionModel> syncedSpeedLimits = [];
+  final List<PoiContributionModel> syncedPoiContributions = [];
   bool shouldThrow = false;
 
   @override
@@ -199,6 +200,65 @@ class MockFireStoreService implements IFireStoreService {
     }
     syncedSpeedLimits.addAll(contributions);
   }
+
+  @override
+  Future<void> syncPoiContributionsBatch(
+    String userId,
+    List<PoiContributionModel> contributions,
+  ) async {
+    if (shouldThrow) {
+      throw Exception('Firestore syncPoiContributionsBatch error');
+    }
+    syncedPoiContributions.addAll(contributions);
+  }
+}
+
+class MockPoiContributionService implements IPoiContributionService {
+  final List<PoiContributionModel> items = [];
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> saveContribution(PoiContributionModel contribution) async {
+    items.removeWhere((e) => e.id == contribution.id);
+    items.add(contribution);
+  }
+
+  @override
+  Future<List<PoiContributionModel>> getAllContributions() async =>
+      List<PoiContributionModel>.from(items);
+
+  @override
+  Future<PoiContributionModel?> getContributionByTargetKey(
+    String targetPoiKey,
+  ) async => null;
+
+  @override
+  Future<List<PoiContributionModel>> getContributionsInBounds(
+    PoiBounds bounds,
+  ) async => items;
+
+  @override
+  Future<void> deleteContribution(String id) async =>
+      items.removeWhere((e) => e.id == id);
+
+  @override
+  Future<List<PoiContributionModel>> getUnsyncedContributions() async =>
+      items.where((e) => !e.isSynced).toList();
+
+  @override
+  Future<void> markAsSynced(List<String> ids) async {
+    final idSet = ids.toSet();
+    for (int i = 0; i < items.length; i++) {
+      if (idSet.contains(items[i].id)) {
+        items[i] = items[i].copyWith(isSynced: true);
+      }
+    }
+  }
+
+  @override
+  Future<void> clearAll() async => items.clear();
 }
 
 class MockSpeedLimitContributionService implements ISpeedLimitContributionService {
@@ -251,6 +311,7 @@ void main() {
   late MockTripRepository mockTripRepo;
   late MockFireStoreService mockFirestoreService;
   late MockSpeedLimitContributionService mockSpeedLimitService;
+  late MockPoiContributionService mockPoiContributionService;
   late SyncRepositoryImpl syncRepo;
 
   setUp(() {
@@ -258,12 +319,14 @@ void main() {
     mockTripRepo = MockTripRepository();
     mockFirestoreService = MockFireStoreService();
     mockSpeedLimitService = MockSpeedLimitContributionService();
+    mockPoiContributionService = MockPoiContributionService();
 
     syncRepo = SyncRepositoryImpl(
       syncService: mockSyncService,
       tripRepository: mockTripRepo,
       fireStoreService: mockFirestoreService,
       speedLimitService: mockSpeedLimitService,
+      poiContributionService: mockPoiContributionService,
     );
   });
 
@@ -414,6 +477,71 @@ void main() {
           throwsA(isA<Exception>()),
         );
         expect((await mockSpeedLimitService.getUnsyncedContributions()).length, 1);
+      },
+    );
+
+    test(
+      'syncPendingPoiContributions batch-syncs unsynced POI edits and marks isSynced=true',
+      () async {
+        await mockPoiContributionService.saveContribution(
+          PoiContributionModel.normalized(
+            id: 'poi_c1',
+            actionType: PoiContributionAction.create,
+            name: 'Quán Phở Độc Lập',
+            category: 'food',
+            lat: 10.7765,
+            lon: 106.7012,
+            address: '45 Độc Lập, Tân Phú',
+            phone: '0901234567',
+          ),
+        );
+        await mockPoiContributionService.saveContribution(
+          PoiContributionModel.normalized(
+            id: 'poi_u1',
+            targetPoiKey: 'id:101',
+            actionType: PoiContributionAction.update,
+            name: 'Cà Phê Góc Phố',
+            category: 'cafe',
+            lat: 10.7770,
+            lon: 106.7020,
+          ),
+        );
+
+        expect(await syncRepo.getPendingSyncCount(), 2);
+
+        final syncedIds = await syncRepo.syncPendingPoiContributions('user_123');
+        expect(syncedIds, ['poi_c1', 'poi_u1']);
+        expect(mockFirestoreService.syncedPoiContributions.length, 2);
+        expect(
+          await mockPoiContributionService.getUnsyncedContributions(),
+          isEmpty,
+        );
+        expect(await syncRepo.getPendingSyncCount(), 0);
+      },
+    );
+
+    test(
+      'syncPendingPoiContributions keeps records unsynced for retry on error',
+      () async {
+        await mockPoiContributionService.saveContribution(
+          PoiContributionModel.normalized(
+            id: 'poi_err',
+            actionType: PoiContributionAction.create,
+            name: 'Tiệm Sửa Xe',
+            lat: 10.7765,
+            lon: 106.7012,
+          ),
+        );
+        mockFirestoreService.shouldThrow = true;
+
+        await expectLater(
+          syncRepo.syncPendingPoiContributions('user_123'),
+          throwsA(isA<Exception>()),
+        );
+        expect(
+          (await mockPoiContributionService.getUnsyncedContributions()).length,
+          1,
+        );
       },
     );
   });

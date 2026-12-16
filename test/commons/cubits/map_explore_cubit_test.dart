@@ -109,6 +109,12 @@ class MockFireStoreService implements IFireStoreService {
   ) async {}
 
   @override
+  Future<void> syncPoiContributionsBatch(
+    String userId,
+    List<PoiContributionModel> contributions,
+  ) async {}
+
+  @override
   CollectionReference? get placesCollection => null;
   @override
   CollectionReference? get routesCollection => null;
