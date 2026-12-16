@@ -11,14 +11,27 @@ mixin _PoiSpatialSearch on _PoiRepositoryCore {
     String? category,
     int limit = 50,
   }) async {
+    final bounds = PoiBounds(
+      minLat: minLat,
+      maxLat: maxLat,
+      minLon: minLon,
+      maxLon: maxLon,
+    );
     if (!_cacheEnabled) {
-      return _searchInBoundsUncached(
+      final base = await _searchInBoundsUncached(
         minLat: minLat,
         maxLat: maxLat,
         minLon: minLon,
         maxLon: maxLon,
         query: query,
         category: category,
+        limit: limit,
+      );
+      return _mergeLocalContributions(
+        basePois: base,
+        query: query,
+        category: category,
+        bounds: bounds,
         limit: limit,
       );
     }
@@ -33,10 +46,27 @@ mixin _PoiSpatialSearch on _PoiRepositoryCore {
       limit: limit,
     );
     final cached = _searchCache.getPois(key, limit: limit);
-    if (cached != null) return cached;
+    if (cached != null) {
+      return _mergeLocalContributions(
+        basePois: cached,
+        query: query,
+        category: category,
+        bounds: bounds,
+        limit: limit,
+      );
+    }
 
     final pending = _PoiRepositoryCore._inFlightBoundsSearches[key];
-    if (pending != null) return List<PoiModel>.of(await pending);
+    if (pending != null) {
+      final base = List<PoiModel>.of(await pending);
+      return _mergeLocalContributions(
+        basePois: base,
+        query: query,
+        category: category,
+        bounds: bounds,
+        limit: limit,
+      );
+    }
 
     final future = _searchInBoundsUncached(
       minLat: minLat,
@@ -51,7 +81,13 @@ mixin _PoiSpatialSearch on _PoiRepositoryCore {
     try {
       final results = await future;
       _searchCache.putPois(key, results);
-      return results;
+      return _mergeLocalContributions(
+        basePois: results,
+        query: query,
+        category: category,
+        bounds: bounds,
+        limit: limit,
+      );
     } finally {
       if (identical(_PoiRepositoryCore._inFlightBoundsSearches[key], future)) {
         _PoiRepositoryCore._inFlightBoundsSearches.remove(key);

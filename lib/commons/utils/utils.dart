@@ -13,6 +13,7 @@ export 'map_route_manager.dart';
 export 'map_symbol_manager.dart';
 export 'off_route_detector.dart';
 export 'poi_category_helper.dart';
+export 'poi_contribution_overlay_helper.dart';
 export 'popup_utils.dart';
 export 'route_format_helper.dart';
 export 'search_result_ranker.dart';
