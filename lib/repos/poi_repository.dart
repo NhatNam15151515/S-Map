@@ -21,6 +21,7 @@ abstract class _PoiRepositoryCore implements IPoiRepository {
   final Database? _directDb;
   final SearchCacheService _searchCache;
   final IPoiContributionService? _poiContributionService;
+  final IOverlayDatabaseService? _overlayDbService;
   final bool _cacheEnabled;
   final PoiSearchQuerySupport _querySupport = PoiSearchQuerySupport();
   int? _cachedSchemaVersion;
@@ -34,15 +35,29 @@ abstract class _PoiRepositoryCore implements IPoiRepository {
     Database? directDb,
     SearchCacheService? searchCache,
     IPoiContributionService? poiContributionService,
+    IOverlayDatabaseService? overlayDbService,
   }) : _dbService = dbService ?? PoiDatabaseServiceImpl.instance,
        _directDb = directDb,
        _searchCache = searchCache ?? SearchCacheService.instance,
        _poiContributionService =
            poiContributionService ??
            (directDb == null ? PoiContributionServiceImpl.instance : null),
+       _overlayDbService =
+           overlayDbService ??
+           (directDb == null ? OverlayDatabaseServiceImpl.instance : null),
        // Direct/custom databases are primarily used by tests or isolated
        // consumers. Do not let their data leak into the shared app cache.
        _cacheEnabled = directDb == null && dbService == null;
+
+  Future<Database?> _getOverlayDb() async {
+    final service = _overlayDbService;
+    if (service == null) return null;
+    try {
+      return await service.openIfAvailable();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<List<PoiContributionModel>> _loadLocalContributionsSafely() async {
     final service = _poiContributionService;
@@ -105,5 +120,6 @@ class PoiRepositoryImpl extends _PoiRepositoryCore
     super.directDb,
     super.searchCache,
     super.poiContributionService,
+    super.overlayDbService,
   });
 }
