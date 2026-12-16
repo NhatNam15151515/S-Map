@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
-import 'package:s_map/commons/widgets/poi_quick_card.dart';
+import 'package:s_map/commons/utils/utils.dart';
+import 'package:s_map/commons/widgets/widgets.dart';
 import 'package:s_map/models/models.dart';
 
 /// Home coordinator: supplies live map/favorite state and owns card actions.
@@ -51,6 +52,7 @@ class HomePoiQuickCard extends StatelessWidget {
           isFavorite: isFavorite,
           onFavoriteTap: () => cubit.toggleFavorite(poi),
           onCopyCoordinates: () => _copyCoordinates(context),
+          onEditPoi: () => _openPoiContributionSheet(context),
           onClose: onClose,
           onDirections: onDirections,
           onCustomRoute: onCustomRoute,
@@ -58,6 +60,43 @@ class HomePoiQuickCard extends StatelessWidget {
         );
       },
     );
+  }
+
+  void _openPoiContributionSheet(BuildContext context) {
+    final isNewDroppedPoint =
+        poi.id == null && (poi.osmId == null || poi.osmId!.isEmpty);
+    final actionType = isNewDroppedPoint
+        ? PoiContributionAction.create
+        : PoiContributionAction.update;
+    final targetKey = isNewDroppedPoint ? null : PoiCategoryHelper.getPoiKey(poi);
+
+    PoiContributionSheet.show(
+      context,
+      actionType: actionType,
+      initialPoi: poi,
+      lat: poi.lat,
+      lon: poi.lon,
+      targetPoiKey: targetKey,
+    ).then((saved) {
+      if (saved == null || !context.mounted) return;
+      final updatedPoi = actionType == PoiContributionAction.update
+          ? saved.applyTo(poi)
+          : saved.toPoiModel();
+      context.read<MapDisplayCubit>().selectPoi(updatedPoi);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              actionType == PoiContributionAction.create
+                  ? 'Đã thêm địa điểm "${saved.name}" (lưu cục bộ)'
+                  : 'Đã cập nhật "${saved.name}" (lưu cục bộ)',
+            ),
+          ),
+        );
+    });
   }
 
   void _copyCoordinates(BuildContext context) {

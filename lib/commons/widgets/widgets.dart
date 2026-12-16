@@ -13,6 +13,7 @@ export 'map_controls.dart';
 export 'map_style_toggle_button.dart';
 export 'map_locate_button.dart';
 export 'map_search_bar.dart';
+export 'poi_contribution_sheet.dart';
 export 'poi_quick_card.dart';
 export 'search_this_area_button.dart';
 export 'shimmers.dart';

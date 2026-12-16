@@ -16,6 +16,7 @@ class PoiQuickCard extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback? onFavoriteTap;
   final VoidCallback? onCopyCoordinates;
+  final VoidCallback? onEditPoi;
 
   const PoiQuickCard({
     super.key,
@@ -28,6 +29,7 @@ class PoiQuickCard extends StatelessWidget {
     this.isFavorite = false,
     this.onFavoriteTap,
     this.onCopyCoordinates,
+    this.onEditPoi,
   });
 
   @override
@@ -197,6 +199,28 @@ class PoiQuickCard extends StatelessWidget {
                     onPressed: onFavoriteTap,
                     tooltip: tr(LocaleKeys.savedPlaces),
               ),
+              if (onEditPoi != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  key: const ValueKey('poi_quick_card_edit_button'),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(),
+                  icon: Icon(
+                    (poi.id == null &&
+                            (poi.osmId == null || poi.osmId!.isEmpty))
+                        ? Icons.add_location_alt_outlined
+                        : Icons.edit_location_alt_outlined,
+                    size: 21,
+                    color: colorScheme.primary,
+                  ),
+                  onPressed: onEditPoi,
+                  tooltip: (poi.id == null &&
+                          (poi.osmId == null || poi.osmId!.isEmpty))
+                      ? 'Thêm địa điểm bị thiếu'
+                      : 'Chỉnh sửa thông tin địa điểm',
+                ),
+              ],
               const SizedBox(width: 4),
               IconButton(
                 visualDensity: VisualDensity.compact,

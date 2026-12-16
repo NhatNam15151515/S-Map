@@ -67,6 +67,8 @@ void main() async {
   VisitedPoiServiceImpl.defaultFireStoreService = FireStoreService.instance;
   VisitedPoiServiceImpl.defaultAuthService = FirebaseAuthService.instance;
   FavoritesCubit.defaultFavoritesService = FavoritesServiceImpl.instance;
+  PoiContributionCubit.defaultPoiContributionService =
+      PoiContributionServiceImpl.instance;
   AppCubit.defaultMessagingService = FirebaseMessagingService.instance;
   AppCubit.defaultSharedPreferences = AppSharedPreferences();
   AuthCubit.defaultSharedPreferences = AppSharedPreferences();
