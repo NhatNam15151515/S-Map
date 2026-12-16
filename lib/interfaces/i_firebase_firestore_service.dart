@@ -50,4 +50,12 @@ abstract class IFireStoreService {
   Future<void> syncTripsBatch(String userId, List<TripRecordModel> trips);
   Future<void> updateDailyStats(String userId, DateTime date, TripRecordModel trip);
   Future<List<TripRecordModel>> getSyncedTrips(String userId);
+
+  // --- COMMUNITY SPEED LIMIT SYNC METHODS ---
+  /// Đồng bộ batch metadata giới hạn tốc độ (~120 bytes/bản ghi, KHÔNG ảnh/video)
+  /// lên collection `community_speed_limits`.
+  Future<void> syncSpeedLimitContributionsBatch(
+    String userId,
+    List<SpeedLimitContributionModel> contributions,
+  );
 }

@@ -54,6 +54,29 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+
+    // Community speed limit reports: user đã đăng nhập chỉ được ghi metadata
+    // siêu nhẹ (~120 bytes/record) thuộc quyền sở hữu của chính mình.
+    // Tuyệt đối chặn mọi trường lạ (ảnh/video/base64) qua hasOnly().
+    match /community_speed_limits/{reportId} {
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'id', 'userId', 'lat', 'lon', 'headingDeg',
+          'speedLimitKmh', 'source', 'confidence', 'updatedAt', 'syncedAt'
+        ])
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lon is number
+        && request.resource.data.lon >= -180 && request.resource.data.lon <= 180
+        && request.resource.data.speedLimitKmh is number
+        && request.resource.data.speedLimitKmh >= 10 && request.resource.data.speedLimitKmh <= 150
+        && request.resource.data.source in ['user_manual', 'ai_offline']
+        && request.resource.data.confidence is number
+        && request.resource.data.confidence >= 0 && request.resource.data.confidence <= 1;
+      allow delete: if false;
+    }
     
     // Legacy root collection for custom routes. New clients use
     // users/{uid}/routes. It remains readable/deletable only by its owner so

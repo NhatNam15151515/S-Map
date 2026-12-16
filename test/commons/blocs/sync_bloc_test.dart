@@ -28,6 +28,17 @@ class MockSyncRepositoryForBloc implements ISyncRepository {
     return synced;
   }
 
+  int speedLimitSyncCallCount = 0;
+
+  @override
+  Future<List<String>> syncPendingSpeedLimits(String userId) async {
+    speedLimitSyncCallCount++;
+    if (shouldThrow) {
+      throw Exception('Network disconnected');
+    }
+    return const [];
+  }
+
   @override
   Future<void> enqueueTripForSync(String tripId) async {
     if (!queued.contains(tripId)) {

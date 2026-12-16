@@ -8,14 +8,20 @@ class SyncRepositoryImpl implements ISyncRepository {
   final ITripSyncService _syncService;
   final ITripRepository _tripRepository;
   final IFireStoreService _fireStoreService;
+  final ISpeedLimitContributionService _speedLimitService;
 
   SyncRepositoryImpl({
     ITripSyncService? syncService,
     ITripRepository? tripRepository,
     IFireStoreService? fireStoreService,
+    ISpeedLimitContributionService? speedLimitService,
   })  : _syncService = syncService ?? TripSyncServiceImpl.instance,
-        _tripRepository = tripRepository ?? TripRepositoryImpl(tripService: TripServiceImpl.instance),
-        _fireStoreService = fireStoreService ?? FireStoreService.instance;
+        _tripRepository =
+            tripRepository ??
+            TripRepositoryImpl(tripService: TripServiceImpl.instance),
+        _fireStoreService = fireStoreService ?? FireStoreService.instance,
+        _speedLimitService =
+            speedLimitService ?? SpeedLimitContributionServiceImpl.instance;
 
   @override
   Future<List<String>> syncPendingTrips(String userId) async {
@@ -69,10 +75,45 @@ class SyncRepositoryImpl implements ISyncRepository {
   }
 
   @override
+  Future<List<String>> syncPendingSpeedLimits(String userId) async {
+    final unsynced = await _speedLimitService.getUnsyncedContributions();
+    if (unsynced.isEmpty) return const [];
+
+    try {
+      await _fireStoreService.syncSpeedLimitContributionsBatch(
+        userId,
+        unsynced,
+      );
+      final syncedIds = unsynced.map((e) => e.id).toList();
+      await _speedLimitService.markAsSynced(syncedIds);
+      DLog.info(
+        '✅ [SyncRepository] Đã đồng bộ ${syncedIds.length} điểm giới hạn tốc độ lên Firestore',
+      );
+      return syncedIds;
+    } catch (e) {
+      DLog.error(
+        '❌ [SyncRepository] Lỗi đồng bộ giới hạn tốc độ lên Firestore: $e',
+      );
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> enqueueTripForSync(String tripId) => _syncService.enqueueTrip(tripId);
 
   @override
-  Future<int> getPendingSyncCount() => _syncService.getQueueCount();
+  Future<int> getPendingSyncCount() async {
+    final tripCount = await _syncService.getQueueCount();
+    int speedLimitCount = 0;
+    try {
+      final unsyncedSpeedLimits =
+          await _speedLimitService.getUnsyncedContributions();
+      speedLimitCount = unsyncedSpeedLimits.length;
+    } catch (_) {
+      speedLimitCount = 0;
+    }
+    return tripCount + speedLimitCount;
+  }
 
   @override
   Stream<int> watchPendingSyncCount() => _syncService.watchQueueCount();
