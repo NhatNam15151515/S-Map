@@ -229,11 +229,11 @@ mixin _PoiSpatialSearch on _PoiRepositoryCore {
     required double minLon,
     required double maxLon,
   }) async {
-    try {
-      final db = await _getDb();
-      if (!await _supportsTrafficHazards(db)) {
-        return const [];
-      }
+    final combined = <TrafficHazardModel>[];
+    final seen = <String>{};
+
+    Future<void> collectFrom(Database db) async {
+      if (!await _supportsTrafficHazards(db)) return;
       List<Map<String, Object?>> rows;
       try {
         rows = await db.rawQuery(
@@ -264,13 +264,32 @@ mixin _PoiSpatialSearch on _PoiRepositoryCore {
           whereArgs: [minLat, maxLat, minLon, maxLon],
         );
       }
-      return rows
-          .map(TrafficHazardModel.fromMap)
-          .whereType<TrafficHazardModel>()
-          .toList();
-    } catch (e) {
-      DLog.warning('⚠️ [PoiRepository] Không thể đọc traffic_hazards: $e');
-      return const [];
+      for (final item
+          in rows.map(TrafficHazardModel.fromMap).whereType<TrafficHazardModel>()) {
+        final dedupKey =
+            '${item.type.name}_${item.lat.toStringAsFixed(5)}_${item.lon.toStringAsFixed(5)}';
+        if (seen.add(dedupKey)) {
+          combined.add(item);
+        }
+      }
     }
+
+    try {
+      final baseDb = await _getDb();
+      await collectFrom(baseDb);
+    } catch (e) {
+      DLog.warning('⚠️ [PoiRepository] Không thể đọc traffic_hazards từ base DB: $e');
+    }
+
+    try {
+      final overlayDb = await _getOverlayDb();
+      if (overlayDb != null) {
+        await collectFrom(overlayDb);
+      }
+    } catch (e) {
+      DLog.warning('⚠️ [PoiRepository] Không thể đọc traffic_hazards từ overlay DB: $e');
+    }
+
+    return combined;
   }
 }
