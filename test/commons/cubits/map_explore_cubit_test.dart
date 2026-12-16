@@ -103,6 +103,12 @@ class MockFireStoreService implements IFireStoreService {
   Future<List<TripRecordModel>> getSyncedTrips(String userId) async => const [];
 
   @override
+  Future<void> syncSpeedLimitContributionsBatch(
+    String userId,
+    List<SpeedLimitContributionModel> contributions,
+  ) async {}
+
+  @override
   CollectionReference? get placesCollection => null;
   @override
   CollectionReference? get routesCollection => null;

@@ -120,6 +120,10 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
       final syncedIds = await _syncRepository.syncPendingTrips(userId);
       if (isClosed || emit.isDone) return;
 
+      // 3. Đồng bộ batch các bản ghi giới hạn tốc độ cục bộ (chỉ metadata JSON)
+      await _syncRepository.syncPendingSpeedLimits(userId);
+      if (isClosed || emit.isDone) return;
+
       int remainingCount = state.pendingCount;
       try {
         remainingCount = await _syncRepository.getPendingSyncCount();

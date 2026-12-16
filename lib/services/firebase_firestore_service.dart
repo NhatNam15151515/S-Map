@@ -758,4 +758,61 @@ class FireStoreService implements IFireStoreService {
       return [];
     }
   }
+
+  // --- COMMUNITY SPEED LIMIT SYNC METHODS ---
+  @override
+  Future<void> syncSpeedLimitContributionsBatch(
+    String userId,
+    List<SpeedLimitContributionModel> contributions,
+  ) async {
+    if (contributions.isEmpty) return;
+    if (_fs == null) {
+      throw StateError('Cloud Firestore instance is not initialized.');
+    }
+    try {
+      final fs = _fs!;
+      final communityCollection = fs.collection('community_speed_limits');
+      const int chunkSize = 500;
+
+      for (int i = 0; i < contributions.length; i += chunkSize) {
+        final chunk = contributions.sublist(
+          i,
+          (i + chunkSize > contributions.length)
+              ? contributions.length
+              : i + chunkSize,
+        );
+
+        final batch = fs.batch();
+        for (final item in chunk) {
+          // Chỉ ghi metadata JSON siêu nhẹ (~120 bytes), tuyệt đối không chứa ảnh/video
+          final payload = <String, dynamic>{
+            'id': item.id,
+            'userId': userId,
+            'lat': item.lat,
+            'lon': item.lon,
+            if (item.headingDeg != null) 'headingDeg': item.headingDeg,
+            'speedLimitKmh': item.speedLimitKmh,
+            'source': item.source.toJsonString(),
+            'confidence': item.confidence,
+            'updatedAt': item.updatedAt.toUtc().toIso8601String(),
+            'syncedAt': FieldValue.serverTimestamp(),
+          };
+          final docId = _safeDocumentId('${userId}_${item.id}');
+          batch.set(
+            communityCollection.doc(docId),
+            payload,
+            SetOptions(merge: true),
+          );
+        }
+
+        await batch.commit();
+      }
+      DLog.info(
+        '☁️ [FireStoreService] Đã đồng bộ ${contributions.length} điểm giới hạn tốc độ lên community_speed_limits',
+      );
+    } catch (e) {
+      DLog.error('Firestore syncSpeedLimitContributionsBatch error: $e');
+      rethrow;
+    }
+  }
 }

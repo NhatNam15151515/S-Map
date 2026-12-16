@@ -89,6 +89,7 @@ class MockTripRepository implements ITripRepository {
 class MockFireStoreService implements IFireStoreService {
   final List<TripRecordModel> syncedTrips = [];
   final List<TripRecordModel> dailyStatsUpdated = [];
+  final List<SpeedLimitContributionModel> syncedSpeedLimits = [];
   bool shouldThrow = false;
 
   @override
@@ -187,23 +188,82 @@ class MockFireStoreService implements IFireStoreService {
 
   @override
   Future<List<TripRecordModel>> getSyncedTrips(String userId) async => syncedTrips;
+
+  @override
+  Future<void> syncSpeedLimitContributionsBatch(
+    String userId,
+    List<SpeedLimitContributionModel> contributions,
+  ) async {
+    if (shouldThrow) {
+      throw Exception('Firestore syncSpeedLimitContributionsBatch error');
+    }
+    syncedSpeedLimits.addAll(contributions);
+  }
+}
+
+class MockSpeedLimitContributionService implements ISpeedLimitContributionService {
+  final List<SpeedLimitContributionModel> items = [];
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> saveContribution(
+    SpeedLimitContributionModel contribution,
+  ) async {
+    items.removeWhere((e) => e.id == contribution.id);
+    items.add(contribution);
+  }
+
+  @override
+  Future<List<SpeedLimitContributionModel>> getAllContributions() async =>
+      List<SpeedLimitContributionModel>.from(items);
+
+  @override
+  Future<List<SpeedLimitContributionModel>> getUnsyncedContributions() async =>
+      items.where((e) => !e.isSynced).toList();
+
+  @override
+  Future<void> markAsSynced(List<String> ids) async {
+    final idSet = ids.toSet();
+    for (int i = 0; i < items.length; i++) {
+      if (idSet.contains(items[i].id)) {
+        items[i] = items[i].copyWith(isSynced: true);
+      }
+    }
+  }
+
+  @override
+  Future<SpeedLimitContributionModel?> findMatchingContribution({
+    required double lat,
+    required double lon,
+    double? headingDeg,
+    double maxRadiusMeters = 45.0,
+    double maxHeadingDiffDegrees = 45.0,
+  }) async => null;
+
+  @override
+  Future<void> clearAll() async => items.clear();
 }
 
 void main() {
   late MockTripSyncService mockSyncService;
   late MockTripRepository mockTripRepo;
   late MockFireStoreService mockFirestoreService;
+  late MockSpeedLimitContributionService mockSpeedLimitService;
   late SyncRepositoryImpl syncRepo;
 
   setUp(() {
     mockSyncService = MockTripSyncService();
     mockTripRepo = MockTripRepository();
     mockFirestoreService = MockFireStoreService();
+    mockSpeedLimitService = MockSpeedLimitContributionService();
 
     syncRepo = SyncRepositoryImpl(
       syncService: mockSyncService,
       tripRepository: mockTripRepo,
       fireStoreService: mockFirestoreService,
+      speedLimitService: mockSpeedLimitService,
     );
   });
 
@@ -289,5 +349,72 @@ void main() {
       await sub.cancel();
       expect(emissions, containsAllInOrder([1, 2]));
     });
+
+    test(
+      'syncPendingSpeedLimits batch-syncs unsynced local reports and marks isSynced=true',
+      () async {
+        final now = DateTime(2026, 4, 15, 10, 0);
+        await mockSpeedLimitService.saveContribution(
+          SpeedLimitContributionModel(
+            id: 'sl_1',
+            lat: 10.7765,
+            lon: 106.7012,
+            headingDeg: 90.0,
+            speedLimitKmh: 50.0,
+            source: SpeedLimitContributionSource.userManual,
+            confidence: 1.0,
+            isSynced: false,
+            updatedAt: now,
+          ),
+        );
+        await mockSpeedLimitService.saveContribution(
+          SpeedLimitContributionModel(
+            id: 'sl_2',
+            lat: 10.7780,
+            lon: 106.7030,
+            headingDeg: 180.0,
+            speedLimitKmh: 60.0,
+            source: SpeedLimitContributionSource.aiOffline,
+            confidence: 0.85,
+            isSynced: false,
+            updatedAt: now,
+          ),
+        );
+
+        expect(await syncRepo.getPendingSyncCount(), 2);
+
+        final syncedIds = await syncRepo.syncPendingSpeedLimits('user_123');
+        expect(syncedIds, ['sl_1', 'sl_2']);
+        expect(mockFirestoreService.syncedSpeedLimits.length, 2);
+        expect(await mockSpeedLimitService.getUnsyncedContributions(), isEmpty);
+        expect(await syncRepo.getPendingSyncCount(), 0);
+      },
+    );
+
+    test(
+      'syncPendingSpeedLimits keeps records unsynced for retry when Firestore throws',
+      () async {
+        await mockSpeedLimitService.saveContribution(
+          SpeedLimitContributionModel(
+            id: 'sl_fail',
+            lat: 10.7765,
+            lon: 106.7012,
+            headingDeg: 90.0,
+            speedLimitKmh: 40.0,
+            source: SpeedLimitContributionSource.userManual,
+            confidence: 1.0,
+            isSynced: false,
+            updatedAt: DateTime(2026, 4, 15, 10, 0),
+          ),
+        );
+        mockFirestoreService.shouldThrow = true;
+
+        await expectLater(
+          syncRepo.syncPendingSpeedLimits('user_123'),
+          throwsA(isA<Exception>()),
+        );
+        expect((await mockSpeedLimitService.getUnsyncedContributions()).length, 1);
+      },
+    );
   });
 }

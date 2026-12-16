@@ -98,4 +98,10 @@ class NoOpFireStoreService implements IFireStoreService {
 
   @override
   Future<List<TripRecordModel>> getSyncedTrips(String userId) async => const [];
+
+  @override
+  Future<void> syncSpeedLimitContributionsBatch(
+    String userId,
+    List<SpeedLimitContributionModel> contributions,
+  ) async {}
 }
