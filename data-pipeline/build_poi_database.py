@@ -36,11 +36,17 @@ import osmium
 # Thêm data-pipeline vào sys.path để import config
 sys.path.append(str(Path(__file__).parent))
 from config import (
+    MAPILLARY_SPEED_SIGNS_GEOJSON,
     OVERTURE_GEOJSON,
     OVERTURE_GEOJSONSEQ,
     REGIONS,
     RAW_PBF,
     POI_DB_DIR as OUTPUT_DIR,
+)
+from fetch_mapillary_speed_limits import (
+    ensure_speed_limit_signs_schema,
+    insert_speed_limit_signs,
+    load_speed_signs_geojson,
 )
 from traffic_hazards_extractor import (
     ensure_traffic_hazards_schema,
@@ -939,8 +945,13 @@ class POIExtractorHandler(osmium.SimpleHandler):
             self.pois.append(record)
 
 
-def create_sqlite_poi_database(db_path: Path, pois: list, traffic_hazards: list | None = None):
-    """Tạo file SQLite POI database chứa bảng chính, bảng FTS5, R*Tree và bảng traffic_hazards."""
+def create_sqlite_poi_database(
+    db_path: Path,
+    pois: list,
+    traffic_hazards: list | None = None,
+    speed_limit_signs: list | None = None,
+):
+    """Tạo file SQLite POI database chứa bảng chính, FTS5, R*Tree, traffic_hazards và speed_limit_signs."""
     if db_path.exists():
         db_path.unlink()
 
@@ -1034,6 +1045,11 @@ def create_sqlite_poi_database(db_path: Path, pois: list, traffic_hazards: list 
     ensure_traffic_hazards_schema(conn)
     if traffic_hazards:
         insert_traffic_hazards(conn, traffic_hazards)
+
+    # 5. Bảng biển giới hạn tốc độ làm giàu từ Mapillary `speed_limit_signs` + R*Tree (Issue #137)
+    ensure_speed_limit_signs_schema(conn)
+    if speed_limit_signs:
+        insert_speed_limit_signs(conn, speed_limit_signs)
 
     conn.commit()
     # Ship a self-contained database without WAL sidecar files.
@@ -1239,9 +1255,25 @@ def process_region(
                 overture_stats,
             )
 
+    mapillary_speed_signs = []
+    if MAPILLARY_SPEED_SIGNS_GEOJSON.exists():
+        mapillary_speed_signs = load_speed_signs_geojson(
+            MAPILLARY_SPEED_SIGNS_GEOJSON,
+            bbox=region_info.get("bbox_tuple"),
+        )
+        print(
+            f"🚦 Nạp {len(mapillary_speed_signs):,} biển tốc độ Mapillary "
+            f"cho vùng {region_key}"
+        )
+
     # Tạo SQLite Database
     print(f"💾 Đang ghi SQLite DB + FTS5 + R*Tree vào {out_db_path.name}...")
-    create_sqlite_poi_database(out_db_path, pois, traffic_hazards=osm_hazards)
+    create_sqlite_poi_database(
+        out_db_path,
+        pois,
+        traffic_hazards=osm_hazards,
+        speed_limit_signs=mapillary_speed_signs,
+    )
     if overture_stats["overture_input"]:
         print(
             "🔀 Overture: "
