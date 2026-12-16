@@ -30,6 +30,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   final IRoutingRepository _routingRepository;
   final IPoiRepository? _poiRepository;
   final ILocationService _locationService;
+  final ISpeedLimitContributionService? _speedLimitContributionService;
 
   // Domain Subsystems
   final TripMetricsTracker _metricsTracker;
@@ -58,6 +59,10 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   static IDeviceInfoService? defaultDeviceInfoService;
   static IActiveTripService? defaultActiveTripService;
   static IVisitedPoiService? defaultVisitedPoiService;
+  static ISpeedLimitContributionService? defaultSpeedLimitContributionService;
+
+  /// Cache RAM toàn bộ điểm giới hạn tốc độ cục bộ (Hive) để tra cứu 0ms ở 1Hz.
+  List<SpeedLimitContributionModel> _cachedLocalSpeedLimits = const [];
 
   /// Cần hai fix liên tiếp để bỏ qua một lần GPS nhảy đơn lẻ; với stream 500ms,
   /// xác nhận lệch tuyến thường hoàn tất trong khoảng một giây.
@@ -81,6 +86,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     IDeviceInfoService? deviceInfoService,
     IActiveTripService? activeTripService,
     IVisitedPoiService? visitedPoiService,
+    ISpeedLimitContributionService? speedLimitContributionService,
     TripMetricsTracker? metricsTracker,
     NavigationPersistenceCoordinator? persistenceCoordinator,
     NavigationDevicePolicy? devicePolicy,
@@ -91,6 +97,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
            locationService ??
            defaultLocationService ??
            const NoOpLocationService(),
+       _speedLimitContributionService =
+           speedLimitContributionService ??
+           defaultSpeedLimitContributionService,
        _metricsTracker = metricsTracker ?? TripMetricsTracker(),
        _persistenceCoordinator =
            persistenceCoordinator ??
@@ -143,6 +152,130 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       transformer: sequential(),
     );
     on<RouteTrafficHazardsLoaded>(_onRouteTrafficHazardsLoaded);
+    on<LocalSpeedLimitsLoaded>(_onLocalSpeedLimitsLoaded);
+    on<SubmitUserSpeedLimit>(_onSubmitUserSpeedLimit);
+  }
+
+  void _onLocalSpeedLimitsLoaded(
+    LocalSpeedLimitsLoaded event,
+    Emitter<NavigationState> emit,
+  ) {
+    if (!state.isNavigating || event.requestGeneration != _requestGeneration) {
+      return;
+    }
+    _cachedLocalSpeedLimits = List<SpeedLimitContributionModel>.from(
+      event.contributions,
+    );
+    final lat = state.displayLat;
+    final lon = state.displayLon;
+    if (lat == null || lon == null) return;
+
+    final match = SpeedLimitContributionMatcher.findBestMatch(
+      contributions: _cachedLocalSpeedLimits,
+      lat: lat,
+      lon: lon,
+      headingDeg: state.currentHeading,
+    );
+    emit(
+      state.copyWith(
+        localSpeedLimitOverrideKmh: match?.speedLimitKmh,
+        localSpeedLimitSource: match?.source,
+        clearLocalSpeedLimit: match == null,
+      ),
+    );
+  }
+
+  Future<void> _onSubmitUserSpeedLimit(
+    SubmitUserSpeedLimit event,
+    Emitter<NavigationState> emit,
+  ) async {
+    if (!state.isNavigating || event.speedLimitKmh <= 0) return;
+
+    final lat = state.displayLat ?? state.origin?.lat;
+    final lon = state.displayLon ?? state.origin?.lon;
+    if (lat == null || lon == null) return;
+
+    final now = DateTime.now();
+    final record = SpeedLimitContributionModel(
+      id: 'sl_${now.microsecondsSinceEpoch}',
+      lat: lat,
+      lon: lon,
+      headingDeg: state.currentHeading,
+      speedLimitKmh: event.speedLimitKmh,
+      source: SpeedLimitContributionSource.userManual,
+      confidence: 1.0,
+      isSynced: false,
+      updatedAt: now,
+    );
+
+    // Cập nhật ngay state & RAM cache để HUD và giọng nói phản hồi tức thì.
+    _upsertLocalSpeedLimitInRam(record);
+    emit(
+      state.copyWith(
+        localSpeedLimitOverrideKmh: record.speedLimitKmh,
+        localSpeedLimitSource: record.source,
+      ),
+    );
+
+    final service = _speedLimitContributionService;
+    if (service == null) return;
+    try {
+      await service.saveContribution(record);
+      DLog.info(
+        '🚦 [NavigationBloc] Saved local speed limit ${record.speedLimitKmh.round()} km/h at (${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}) heading=${record.headingDeg?.toStringAsFixed(0)}°',
+      );
+    } catch (e, stack) {
+      DLog.warning(
+        '⚠️ [NavigationBloc] Failed to save local speed limit: $e',
+        e,
+        stack,
+      );
+    }
+  }
+
+  void _upsertLocalSpeedLimitInRam(SpeedLimitContributionModel record) {
+    final updated = List<SpeedLimitContributionModel>.from(
+      _cachedLocalSpeedLimits,
+    );
+    updated.removeWhere((existing) {
+      if (existing.source != record.source) return false;
+      final dist = MapGeometryUtils.haversineDistanceMeters(
+        existing.lat,
+        existing.lon,
+        record.lat,
+        record.lon,
+      );
+      if (dist > 25.0) return false;
+      if (existing.headingDeg != null && record.headingDeg != null) {
+        final diff = MapGeometryUtils.angularDifferenceDegrees(
+          existing.headingDeg!,
+          record.headingDeg!,
+        );
+        if (diff > 45.0) return false;
+      }
+      return true;
+    });
+    updated.add(record);
+    _cachedLocalSpeedLimits = updated;
+  }
+
+  Future<void> _prefetchLocalSpeedLimits(int generation) async {
+    final service = _speedLimitContributionService;
+    if (service == null) return;
+    try {
+      final contributions = await service.getAllContributions();
+      if (isClosed || generation != _requestGeneration) return;
+      add(
+        LocalSpeedLimitsLoaded(
+          contributions: contributions,
+          requestGeneration: generation,
+        ),
+      );
+    } catch (e) {
+      DLog.warning(
+        '⚠️ [NavigationBloc] Failed to load local speed limits from Hive: $e',
+      );
+    }
   }
 
   void _onRouteTrafficHazardsLoaded(
@@ -287,6 +420,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _listenGpsStream(destName);
     _requestNotificationPermissionInBackground();
     unawaited(_prefetchTrafficHazardsForRoute(snapshot.initialRoute, generation));
+    unawaited(_prefetchLocalSpeedLimits(generation));
   }
 
   Future<void> _onDiscardActiveSession(
@@ -380,6 +514,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _listenGpsStream(destName);
     _requestNotificationPermissionInBackground();
     unawaited(_prefetchTrafficHazardsForRoute(event.initialRoute, generation));
+    unawaited(_prefetchLocalSpeedLimits(generation));
   }
 
   void _requestNotificationPermissionInBackground() {
@@ -640,7 +775,15 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       return;
     }
 
-    // 3. Cập nhật toạ độ và chỉ dẫn đường (có map-matched snapping)
+    // 3. Tra cứu giới hạn tốc độ cục bộ (Hive RAM cache, 0ms) theo tọa độ & chiều đi
+    final localSpeedMatch = SpeedLimitContributionMatcher.findBestMatch(
+      contributions: _cachedLocalSpeedLimits,
+      lat: tick.snappedLat ?? trackingLat,
+      lon: tick.snappedLon ?? trackingLon,
+      headingDeg: effectiveHeading,
+    );
+
+    // 4. Cập nhật toạ độ và chỉ dẫn đường (có map-matched snapping)
     emit(
       state.copyWithTick(
         tick: tick,
@@ -652,6 +795,9 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         currentHeading: effectiveHeading,
         currentAccuracy: event.accuracy,
         metrics: _metricsTracker,
+        localSpeedLimitOverrideKmh: localSpeedMatch?.speedLimitKmh,
+        localSpeedLimitSource: localSpeedMatch?.source,
+        clearLocalSpeedLimit: localSpeedMatch == null,
       ),
     );
 
@@ -878,6 +1024,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _prevFixLon = null;
     _prevFixTime = null;
     _lastReliableMotionBearing = null;
+    _cachedLocalSpeedLimits = const [];
     _metricsTracker.reset();
     _consecutiveOffRouteTicks = 0;
     emit(const NavigationState());
@@ -1130,6 +1277,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _prevFixLon = null;
     _prevFixTime = null;
     _lastReliableMotionBearing = null;
+    _cachedLocalSpeedLimits = const [];
     _metricsTracker.reset();
     await _cancelGpsSubscription();
     // Safety: tắt wakelock khi bloc bị dispose

@@ -78,6 +78,10 @@ class NavigationState extends Equatable {
   // Offline OSM traffic hazards matched along the current route corridor
   final List<MatchedRouteHazard> routeHazards;
 
+  // Local speed limit override from Hive (user_manual or ai_offline)
+  final double? localSpeedLimitOverrideKmh;
+  final SpeedLimitContributionSource? localSpeedLimitSource;
+
   const NavigationState({
     this.status = NavigationStatus.initial,
     this.currentRoute,
@@ -122,6 +126,8 @@ class NavigationState extends Equatable {
     this.promptBatteryOptimizationOem,
     this.pendingResumeSession,
     this.routeHazards = const [],
+    this.localSpeedLimitOverrideKmh,
+    this.localSpeedLimitSource,
   });
 
   /// Toạ độ hiển thị tối ưu: Ưu tiên toạ độ đã được snap vào tim đường nếu đang on-route,
@@ -148,9 +154,29 @@ class NavigationState extends Equatable {
   InstructionType get instructionType =>
       currentInstruction?.type ?? InstructionType.unknown;
 
-  /// Giới hạn tốc độ tối đa (km/h) của đoạn đường hiện tại từ OSM maxspeed.
-  /// `null` nếu đường không có tag maxspeed → ẩn biển báo.
-  double? get currentSpeedLimit => currentInstruction?.maxSpeedKmh;
+  /// Giới hạn tốc độ tối đa (km/h) áp dụng thứ tự ưu tiên chuẩn:
+  /// 1. `user_manual` (người dùng tự điền & lưu cục bộ Hive)
+  /// 2. OSM `maxspeed` (từ GraphHopper)
+  /// 3. `ai_offline` (model AI offline fallback)
+  /// Trả `null` nếu không có nguồn nào → ẩn biển báo.
+  double? get currentSpeedLimit {
+    if (localSpeedLimitSource == SpeedLimitContributionSource.userManual &&
+        localSpeedLimitOverrideKmh != null) {
+      return localSpeedLimitOverrideKmh;
+    }
+    final osmLimit = currentInstruction?.maxSpeedKmh;
+    if (osmLimit != null) return osmLimit;
+    if (localSpeedLimitSource == SpeedLimitContributionSource.aiOffline &&
+        localSpeedLimitOverrideKmh != null) {
+      return localSpeedLimitOverrideKmh;
+    }
+    return null;
+  }
+
+  /// True khi giới hạn tốc độ đang hiển thị là do người dùng tự điền cục bộ.
+  bool get isUserCustomSpeedLimit =>
+      localSpeedLimitSource == SpeedLimitContributionSource.userManual &&
+      localSpeedLimitOverrideKmh != null;
 
   /// `true` khi tốc độ hiện tại vượt giới hạn tốc độ đoạn đường đang đi.
   bool get isOverSpeedLimit =>
@@ -213,6 +239,9 @@ class NavigationState extends Equatable {
     ActiveTripSnapshot? pendingResumeSession,
     bool clearPendingResumeSession = false,
     List<MatchedRouteHazard>? routeHazards,
+    double? localSpeedLimitOverrideKmh,
+    SpeedLimitContributionSource? localSpeedLimitSource,
+    bool clearLocalSpeedLimit = false,
   }) {
     return NavigationState(
       status: status ?? this.status,
@@ -289,6 +318,12 @@ class NavigationState extends Equatable {
           ? null
           : (pendingResumeSession ?? this.pendingResumeSession),
       routeHazards: routeHazards ?? this.routeHazards,
+      localSpeedLimitOverrideKmh: clearLocalSpeedLimit
+          ? null
+          : (localSpeedLimitOverrideKmh ?? this.localSpeedLimitOverrideKmh),
+      localSpeedLimitSource: clearLocalSpeedLimit
+          ? null
+          : (localSpeedLimitSource ?? this.localSpeedLimitSource),
     );
   }
 
@@ -337,6 +372,8 @@ class NavigationState extends Equatable {
     promptBatteryOptimizationOem,
     pendingResumeSession,
     routeHazards,
+    localSpeedLimitOverrideKmh,
+    localSpeedLimitSource,
   ];
 
   /// Chuyển đổi trạng thái sang ActiveTripSnapshot để lưu vào bộ nhớ tạm
@@ -475,6 +512,9 @@ class NavigationState extends Equatable {
     required double? currentHeading,
     required double? currentAccuracy,
     required TripMetricsTracker metrics,
+    double? localSpeedLimitOverrideKmh,
+    SpeedLimitContributionSource? localSpeedLimitSource,
+    bool clearLocalSpeedLimit = false,
   }) {
     final progress = tick.progress;
     return copyWith(
@@ -504,6 +544,9 @@ class NavigationState extends Equatable {
       totalDistanceTraveledMeters: metrics.totalDistanceTraveledMeters,
       speedSampleSum: metrics.speedSampleSum,
       speedSampleCount: metrics.speedSampleCount,
+      localSpeedLimitOverrideKmh: localSpeedLimitOverrideKmh,
+      localSpeedLimitSource: localSpeedLimitSource,
+      clearLocalSpeedLimit: clearLocalSpeedLimit,
     );
   }
 
