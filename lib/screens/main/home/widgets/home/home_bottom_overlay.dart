@@ -44,12 +44,37 @@ class HomeBottomOverlay extends StatelessWidget {
           previous.currentRoute != current.currentRoute,
       builder: (context, routeState) {
         if (routeState.isLoading || routeState.isSuccess) {
+          final dest = routeState.destination;
           return _RoutePreviewBottomCard(
             isLoading: routeState.isLoading,
             destinationName: routeState.destinationName,
             distanceMeters: routeState.currentRoute?.distance,
             durationMs: routeState.currentRoute?.time,
             onClose: onCloseRoutePreview,
+            onAddMissingPlace: dest == null
+                ? null
+                : () {
+                    PoiContributionSheet.show(
+                      context,
+                      actionType: PoiContributionAction.create,
+                      lat: dest.lat,
+                      lon: dest.lon,
+                      initialAddress: routeState.destinationName,
+                    ).then((saved) {
+                      if (saved == null || !context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            duration: const Duration(seconds: 2),
+                            behavior: SnackBarBehavior.floating,
+                            content: Text(
+                              'Đã thêm địa điểm "${saved.name}" (lưu cục bộ)',
+                            ),
+                          ),
+                        );
+                    });
+                  },
           );
         }
 
@@ -123,6 +148,7 @@ class _RoutePreviewBottomCard extends StatelessWidget {
     required this.distanceMeters,
     required this.durationMs,
     required this.onClose,
+    this.onAddMissingPlace,
   });
 
   final bool isLoading;
@@ -130,6 +156,7 @@ class _RoutePreviewBottomCard extends StatelessWidget {
   final double? distanceMeters;
   final int? durationMs;
   final VoidCallback onClose;
+  final VoidCallback? onAddMissingPlace;
 
   @override
   Widget build(BuildContext context) {
@@ -194,6 +221,16 @@ class _RoutePreviewBottomCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onAddMissingPlace != null)
+                    IconButton(
+                      key: const ValueKey('route_preview_add_place_button'),
+                      tooltip: 'Thêm địa điểm bị thiếu tại đây',
+                      onPressed: onAddMissingPlace,
+                      icon: Icon(
+                        Icons.add_location_alt_outlined,
+                        color: colors.primary,
+                      ),
+                    ),
                   IconButton(
                     tooltip: 'Đóng đường đi',
                     onPressed: onClose,

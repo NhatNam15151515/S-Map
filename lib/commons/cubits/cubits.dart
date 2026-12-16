@@ -16,6 +16,7 @@ export 'map_display_cubit/map_display_cubit.dart';
 export 'map_display_cubit/map_display_fallbacks.dart';
 export 'map_display_cubit/map_display_state.dart';
 export 'map_explore_cubit/map_explore_cubit.dart';
+export 'poi_contribution_cubit/poi_contribution_cubit.dart';
 export 'map_explore_cubit/map_explore_fallbacks.dart';
 export 'map_explore_cubit/map_explore_state.dart';
 export 'route_preview_cubit/route_preview_cubit.dart';
