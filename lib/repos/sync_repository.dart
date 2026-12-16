@@ -9,19 +9,23 @@ class SyncRepositoryImpl implements ISyncRepository {
   final ITripRepository _tripRepository;
   final IFireStoreService _fireStoreService;
   final ISpeedLimitContributionService _speedLimitService;
+  final IPoiContributionService _poiContributionService;
 
   SyncRepositoryImpl({
     ITripSyncService? syncService,
     ITripRepository? tripRepository,
     IFireStoreService? fireStoreService,
     ISpeedLimitContributionService? speedLimitService,
+    IPoiContributionService? poiContributionService,
   })  : _syncService = syncService ?? TripSyncServiceImpl.instance,
         _tripRepository =
             tripRepository ??
             TripRepositoryImpl(tripService: TripServiceImpl.instance),
         _fireStoreService = fireStoreService ?? FireStoreService.instance,
         _speedLimitService =
-            speedLimitService ?? SpeedLimitContributionServiceImpl.instance;
+            speedLimitService ?? SpeedLimitContributionServiceImpl.instance,
+        _poiContributionService =
+            poiContributionService ?? PoiContributionServiceImpl.instance;
 
   @override
   Future<List<String>> syncPendingTrips(String userId) async {
@@ -99,12 +103,34 @@ class SyncRepositoryImpl implements ISyncRepository {
   }
 
   @override
+  Future<List<String>> syncPendingPoiContributions(String userId) async {
+    final unsynced = await _poiContributionService.getUnsyncedContributions();
+    if (unsynced.isEmpty) return const [];
+
+    try {
+      await _fireStoreService.syncPoiContributionsBatch(userId, unsynced);
+      final syncedIds = unsynced.map((e) => e.id).toList();
+      await _poiContributionService.markAsSynced(syncedIds);
+      DLog.info(
+        '✅ [SyncRepository] Đã đồng bộ ${syncedIds.length} đóng góp địa điểm lên Firestore',
+      );
+      return syncedIds;
+    } catch (e) {
+      DLog.error(
+        '❌ [SyncRepository] Lỗi đồng bộ đóng góp địa điểm lên Firestore: $e',
+      );
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> enqueueTripForSync(String tripId) => _syncService.enqueueTrip(tripId);
 
   @override
   Future<int> getPendingSyncCount() async {
     final tripCount = await _syncService.getQueueCount();
     int speedLimitCount = 0;
+    int poiContributionCount = 0;
     try {
       final unsyncedSpeedLimits =
           await _speedLimitService.getUnsyncedContributions();
@@ -112,7 +138,14 @@ class SyncRepositoryImpl implements ISyncRepository {
     } catch (_) {
       speedLimitCount = 0;
     }
-    return tripCount + speedLimitCount;
+    try {
+      final unsyncedPois =
+          await _poiContributionService.getUnsyncedContributions();
+      poiContributionCount = unsyncedPois.length;
+    } catch (_) {
+      poiContributionCount = 0;
+    }
+    return tripCount + speedLimitCount + poiContributionCount;
   }
 
   @override

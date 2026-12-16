@@ -10,6 +10,10 @@ class NoOpSyncRepository implements ISyncRepository {
   Future<List<String>> syncPendingSpeedLimits(String userId) async => const [];
 
   @override
+  Future<List<String>> syncPendingPoiContributions(String userId) async =>
+      const [];
+
+  @override
   Future<void> enqueueTripForSync(String tripId) async {}
 
   @override

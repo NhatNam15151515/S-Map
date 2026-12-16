@@ -58,4 +58,12 @@ abstract class IFireStoreService {
     String userId,
     List<SpeedLimitContributionModel> contributions,
   );
+
+  // --- COMMUNITY POI CONTRIBUTION SYNC METHODS ---
+  /// Đồng bộ batch metadata địa điểm người dùng thêm/sửa (KHÔNG ảnh/video)
+  /// lên collection `community_pois`.
+  Future<void> syncPoiContributionsBatch(
+    String userId,
+    List<PoiContributionModel> contributions,
+  );
 }
