@@ -91,6 +91,7 @@ void main() async {
       Hive.openBox<dynamic>(FavoritesServiceImpl.boxName),
       Hive.openBox<dynamic>(VisitedPoiServiceImpl.boxName),
       Hive.openBox<dynamic>(SpeedLimitContributionServiceImpl.boxName),
+      Hive.openBox<dynamic>(PoiContributionServiceImpl.boxName),
     ]);
   } catch (e) {
     debugPrint("Hive initialization notice: $e");

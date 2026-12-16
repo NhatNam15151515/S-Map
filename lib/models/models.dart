@@ -4,6 +4,7 @@ export 'device_oem_type.dart';
 export 'help_center_question.dart';
 export 'admin_unit_model.dart';
 export 'place_model.dart';
+export 'poi_contribution_model.dart';
 export 'poi_model.dart';
 export 'street_model.dart';
 export 'map_style_palette.dart';
