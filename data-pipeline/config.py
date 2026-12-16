@@ -22,6 +22,9 @@ OVERTURE_GEOJSON = OVERTURE_DIR / "vietnam_places.geojson"
 OVERTURE_GEOJSONSEQ = OVERTURE_DIR / "vietnam_places.geojsonseq"
 OVERTURE_METADATA = OVERTURE_DIR / "vietnam_places.metadata.json"
 
+MAPILLARY_DIR = DATA_DIR / "mapillary"
+MAPILLARY_SPEED_SIGNS_GEOJSON = MAPILLARY_DIR / "vietnam_speed_signs.geojson"
+
 REGIONS = {
     "vietnam": {
         "name": "Toàn quốc Việt Nam",
