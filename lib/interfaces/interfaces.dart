@@ -16,6 +16,7 @@ export 'i_map_style_service.dart';
 export 'i_map_style_theme_provider.dart';
 export 'i_off_route_detector.dart';
 export 'i_package_info_service.dart';
+export 'i_poi_contribution_service.dart';
 export 'i_poi_database_service.dart';
 export 'i_poi_repository.dart';
 export 'i_recent_search_service.dart';
