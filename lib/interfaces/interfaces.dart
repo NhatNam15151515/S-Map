@@ -28,6 +28,7 @@ export 'i_secure_storage.dart';
 export 'i_shared_preferences.dart';
 export 'i_speech_recognition_service.dart';
 export 'i_speed_limit_contribution_service.dart';
+export 'i_speed_sign_detector.dart';
 export 'i_sync_repository.dart';
 export 'i_trip_repository.dart';
 export 'i_trip_service.dart';

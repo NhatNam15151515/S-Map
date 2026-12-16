@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:s_map/commons/blocs/blocs.dart';
 import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/mixin/mixin.dart';
 import 'package:s_map/commons/styles/styles.dart';
@@ -12,6 +13,16 @@ import 'package:s_map/screens/settings/widgets/widgets.dart';
 
 class SettingsScreen extends StatelessWidget with AppMixin {
   const SettingsScreen({super.key});
+
+  void _notifyNavigationAiToggle(BuildContext context, bool enabled) {
+    try {
+      context.read<NavigationBloc>().add(
+        AiSpeedSignCameraToggled(enabled: enabled),
+      );
+    } catch (_) {
+      // SettingsScreen có thể được render độc lập trong widget test không có NavigationBloc.
+    }
+  }
 
   String _getThemeModeSubtitle(ThemeMode mode, bool isDarkMode) {
     switch (mode) {
@@ -31,6 +42,7 @@ class SettingsScreen extends StatelessWidget with AppMixin {
     final themeMode = appCubit.state.themeMode;
     final currentLocale = appCubit.state.supportedLocale;
     final speedAlertVoiceEnabled = appCubit.state.speedAlertVoiceEnabled;
+    final aiSpeedSignCameraEnabled = appCubit.state.aiSpeedSignCameraEnabled;
 
     return Scaffold(
       appBar: TitleBackAppBar(title: tr(LocaleKeys.settings)),
@@ -89,6 +101,26 @@ class SettingsScreen extends StatelessWidget with AppMixin {
                     value: speedAlertVoiceEnabled,
                     onChanged: (value) {
                       context.read<AppCubit>().toggleSpeedAlertVoice(value);
+                    },
+                    activeTrackColor: context.colorScheme.primary,
+                  ),
+                ),
+                const SettingsDivider(),
+                SettingsItemTile(
+                  icon: Icons.camera_alt_outlined,
+                  title: 'AI nhận diện biển tốc độ (Offline)',
+                  subtitle:
+                      'Chỉ bật camera khi thiếu dữ liệu bản đồ, không lưu ảnh',
+                  onTap: () {
+                    final next = !aiSpeedSignCameraEnabled;
+                    context.read<AppCubit>().toggleAiSpeedSignCamera(next);
+                    _notifyNavigationAiToggle(context, next);
+                  },
+                  trailing: Switch(
+                    value: aiSpeedSignCameraEnabled,
+                    onChanged: (value) {
+                      context.read<AppCubit>().toggleAiSpeedSignCamera(value);
+                      _notifyNavigationAiToggle(context, value);
                     },
                     activeTrackColor: context.colorScheme.primary,
                   ),

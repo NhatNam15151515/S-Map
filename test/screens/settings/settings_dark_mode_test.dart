@@ -46,6 +46,16 @@ class FakeSharedPreferences implements ISharedPreferences {
   Future<void> saveSpeedAlertVoiceEnabled(bool value) async {
     _speedAlertVoiceEnabled = value;
   }
+
+  bool _aiSpeedSignCameraEnabled = false;
+
+  @override
+  Future<bool> getAiSpeedSignCameraEnabled() async => _aiSpeedSignCameraEnabled;
+
+  @override
+  Future<void> saveAiSpeedSignCameraEnabled(bool value) async {
+    _aiSpeedSignCameraEnabled = value;
+  }
 }
 
 Widget createSettingsTestApp({
@@ -104,7 +114,7 @@ void main() {
       await tester.pumpWidget(createSettingsTestApp(appCubit: appCubit));
       await tester.pumpAndSettle();
 
-      final switchFinder = find.byType(Switch);
+      final switchFinder = find.byType(Switch).first;
       expect(switchFinder, findsOneWidget);
 
       final switchWidget = tester.widget<Switch>(switchFinder);

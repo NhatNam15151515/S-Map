@@ -185,3 +185,23 @@ class LocalSpeedLimitsLoaded extends NavigationEvent {
   @override
   List<Object?> get props => [contributions, requestGeneration];
 }
+
+/// Bật/tắt chế độ AI nhận diện biển báo tốc độ offline bằng camera (Fallback).
+class AiSpeedSignCameraToggled extends NavigationEvent {
+  final bool enabled;
+
+  const AiSpeedSignCameraToggled({required this.enabled});
+
+  @override
+  List<Object?> get props => [enabled];
+}
+
+/// Nội bộ: nhận 1 frame metadata biển báo tốc độ từ [ISpeedSignDetector].
+class AiSpeedSignDetected extends NavigationEvent {
+  final SpeedSignDetection detection;
+
+  const AiSpeedSignDetected({required this.detection});
+
+  @override
+  List<Object?> get props => [detection];
+}

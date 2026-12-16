@@ -13,6 +13,7 @@ class AppState extends Equatable {
   final AppStateType type;
   final String appName;
   final bool speedAlertVoiceEnabled;
+  final bool aiSpeedSignCameraEnabled;
 
   const AppState({
     required this.appStyle,
@@ -21,6 +22,7 @@ class AppState extends Equatable {
     required this.type,
     required this.appName,
     this.speedAlertVoiceEnabled = true,
+    this.aiSpeedSignCameraEnabled = false,
   });
 
   SupportedLocale get dLocale => SupportedLocale.vi;
@@ -36,6 +38,7 @@ class AppState extends Equatable {
     AppStateType? type,
     String? appName,
     bool? speedAlertVoiceEnabled,
+    bool? aiSpeedSignCameraEnabled,
   }) {
     return AppState(
       type: type ?? this.type,
@@ -45,6 +48,8 @@ class AppState extends Equatable {
       appName: appName ?? this.appName,
       speedAlertVoiceEnabled:
           speedAlertVoiceEnabled ?? this.speedAlertVoiceEnabled,
+      aiSpeedSignCameraEnabled:
+          aiSpeedSignCameraEnabled ?? this.aiSpeedSignCameraEnabled,
     );
   }
 
@@ -56,5 +61,6 @@ class AppState extends Equatable {
         type,
         appName,
         speedAlertVoiceEnabled,
+        aiSpeedSignCameraEnabled,
       ];
 }

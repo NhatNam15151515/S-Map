@@ -80,6 +80,8 @@ void main() async {
   NavigationBloc.defaultVisitedPoiService = VisitedPoiServiceImpl.instance;
   NavigationBloc.defaultSpeedLimitContributionService =
       SpeedLimitContributionServiceImpl.instance;
+  NavigationBloc.defaultSpeedSignDetector = SpeedSignDetectorServiceImpl.instance;
+  NavigationBloc.defaultSharedPreferences = AppSharedPreferences();
 
   try {
     await Hive.initFlutter();

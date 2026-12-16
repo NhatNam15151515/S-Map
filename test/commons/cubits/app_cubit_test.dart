@@ -73,6 +73,16 @@ class FakeSharedPreferences implements ISharedPreferences {
   Future<void> saveSpeedAlertVoiceEnabled(bool value) async {
     _speedAlertVoiceEnabled = value;
   }
+
+  bool _aiSpeedSignCameraEnabled = false;
+
+  @override
+  Future<bool> getAiSpeedSignCameraEnabled() async => _aiSpeedSignCameraEnabled;
+
+  @override
+  Future<void> saveAiSpeedSignCameraEnabled(bool value) async {
+    _aiSpeedSignCameraEnabled = value;
+  }
 }
 
 void main() {

@@ -18,6 +18,7 @@ export 'route_format_helper.dart';
 export 'search_result_ranker.dart';
 export 'speed_limit_alert_evaluator.dart';
 export 'speed_limit_contribution_matcher.dart';
+export 'speed_sign_stability_filter.dart';
 export 'traffic_hazard_route_matcher.dart';
 export 'trip_address_resolver.dart';
 export 'trip_format_helper.dart';

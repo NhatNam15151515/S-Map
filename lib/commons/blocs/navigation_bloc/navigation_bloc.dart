@@ -31,6 +31,8 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   final IPoiRepository? _poiRepository;
   final ILocationService _locationService;
   final ISpeedLimitContributionService? _speedLimitContributionService;
+  final ISpeedSignDetector? _speedSignDetector;
+  final ISharedPreferences? _sharedPreferences;
 
   // Domain Subsystems
   final TripMetricsTracker _metricsTracker;
@@ -60,9 +62,16 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   static IActiveTripService? defaultActiveTripService;
   static IVisitedPoiService? defaultVisitedPoiService;
   static ISpeedLimitContributionService? defaultSpeedLimitContributionService;
+  static ISpeedSignDetector? defaultSpeedSignDetector;
+  static ISharedPreferences? defaultSharedPreferences;
 
   /// Cache RAM toàn bộ điểm giới hạn tốc độ cục bộ (Hive) để tra cứu 0ms ở 1Hz.
   List<SpeedLimitContributionModel> _cachedLocalSpeedLimits = const [];
+
+  /// Trạng thái Fallback AI Offline nhận diện biển tốc độ (Issue #140).
+  final SpeedSignStabilityFilter _aiStabilityFilter = SpeedSignStabilityFilter();
+  StreamSubscription<SpeedSignDetection>? _aiDetectorSubscription;
+  bool _aiCameraEnabled = false;
 
   /// Cần hai fix liên tiếp để bỏ qua một lần GPS nhảy đơn lẻ; với stream 500ms,
   /// xác nhận lệch tuyến thường hoàn tất trong khoảng một giây.
@@ -87,6 +96,8 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     IActiveTripService? activeTripService,
     IVisitedPoiService? visitedPoiService,
     ISpeedLimitContributionService? speedLimitContributionService,
+    ISpeedSignDetector? speedSignDetector,
+    ISharedPreferences? sharedPreferences,
     TripMetricsTracker? metricsTracker,
     NavigationPersistenceCoordinator? persistenceCoordinator,
     NavigationDevicePolicy? devicePolicy,
@@ -100,6 +111,8 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
        _speedLimitContributionService =
            speedLimitContributionService ??
            defaultSpeedLimitContributionService,
+       _speedSignDetector = speedSignDetector ?? defaultSpeedSignDetector,
+       _sharedPreferences = sharedPreferences ?? defaultSharedPreferences,
        _metricsTracker = metricsTracker ?? TripMetricsTracker(),
        _persistenceCoordinator =
            persistenceCoordinator ??
@@ -154,6 +167,132 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     on<RouteTrafficHazardsLoaded>(_onRouteTrafficHazardsLoaded);
     on<LocalSpeedLimitsLoaded>(_onLocalSpeedLimitsLoaded);
     on<SubmitUserSpeedLimit>(_onSubmitUserSpeedLimit);
+    on<AiSpeedSignCameraToggled>(_onAiSpeedSignCameraToggled);
+    on<AiSpeedSignDetected>(_onAiSpeedSignDetected);
+  }
+
+  void _onAiSpeedSignCameraToggled(
+    AiSpeedSignCameraToggled event,
+    Emitter<NavigationState> emit,
+  ) {
+    _aiCameraEnabled = event.enabled;
+    _syncAiDetectorGate();
+  }
+
+  Future<void> _onAiSpeedSignDetected(
+    AiSpeedSignDetected event,
+    Emitter<NavigationState> emit,
+  ) async {
+    if (!state.isNavigating || !_aiCameraEnabled) return;
+
+    // Tuyệt đối không ghi đè khi đã có dữ liệu từ User Local hoặc OSM maxspeed
+    final hasUserManual =
+        state.localSpeedLimitSource ==
+            SpeedLimitContributionSource.userManual &&
+        state.localSpeedLimitOverrideKmh != null;
+    if (hasUserManual || state.currentInstruction?.maxSpeedKmh != null) {
+      unawaited(_stopAiDetector());
+      return;
+    }
+
+    final confirmed = _aiStabilityFilter.push(event.detection);
+    if (confirmed == null) return;
+
+    final lat = state.displayLat ?? state.origin?.lat;
+    final lon = state.displayLon ?? state.origin?.lon;
+    if (lat == null || lon == null) return;
+
+    final record = SpeedLimitContributionModel(
+      id: 'ai_${confirmed.detectedAt.microsecondsSinceEpoch}',
+      lat: lat,
+      lon: lon,
+      headingDeg: state.currentHeading,
+      speedLimitKmh: confirmed.speedLimitKmh,
+      source: SpeedLimitContributionSource.aiOffline,
+      confidence: confirmed.confidence,
+      isSynced: false,
+      updatedAt: confirmed.detectedAt,
+    );
+
+    _upsertLocalSpeedLimitInRam(record);
+    emit(
+      state.copyWith(
+        localSpeedLimitOverrideKmh: record.speedLimitKmh,
+        localSpeedLimitSource: SpeedLimitContributionSource.aiOffline,
+      ),
+    );
+
+    final service = _speedLimitContributionService;
+    if (service == null) return;
+    try {
+      await service.saveContribution(record);
+      DLog.info(
+        '🤖 [NavigationBloc] AI offline confirmed ${record.speedLimitKmh.round()} km/h (conf=${record.confidence.toStringAsFixed(2)})',
+      );
+    } catch (e, stack) {
+      DLog.warning(
+        '⚠️ [NavigationBloc] Failed to save AI offline speed limit: $e',
+        e,
+        stack,
+      );
+    }
+  }
+
+  Future<void> _loadAiCameraPreferenceAndSync(int generation) async {
+    final prefs = _sharedPreferences;
+    if (prefs != null) {
+      try {
+        _aiCameraEnabled = await prefs.getAiSpeedSignCameraEnabled();
+      } catch (_) {}
+    }
+    if (isClosed || generation != _requestGeneration) return;
+    _syncAiDetectorGate();
+  }
+
+  void _syncAiDetectorGate() {
+    final detector = _speedSignDetector;
+    if (detector == null) return;
+
+    final hasUserManual =
+        state.localSpeedLimitSource ==
+            SpeedLimitContributionSource.userManual &&
+        state.localSpeedLimitOverrideKmh != null;
+    final hasOsmMaxSpeed = state.currentInstruction?.maxSpeedKmh != null;
+    final shouldRunAi =
+        state.isNavigating &&
+        _aiCameraEnabled &&
+        !hasUserManual &&
+        !hasOsmMaxSpeed;
+
+    if (shouldRunAi) {
+      _aiDetectorSubscription ??= detector.detections.listen(
+        (detection) {
+          if (!isClosed) {
+            add(AiSpeedSignDetected(detection: detection));
+          }
+        },
+        onError: (Object error) {
+          DLog.warning('⚠️ [NavigationBloc] AI detector stream error: $error');
+        },
+      );
+      if (!detector.isRunning) {
+        unawaited(detector.start(maxFps: 2));
+      }
+    } else {
+      if (detector.isRunning || _aiDetectorSubscription != null) {
+        unawaited(_stopAiDetector());
+      }
+    }
+  }
+
+  Future<void> _stopAiDetector() async {
+    _aiStabilityFilter.reset();
+    await _aiDetectorSubscription?.cancel();
+    _aiDetectorSubscription = null;
+    final detector = _speedSignDetector;
+    if (detector != null && detector.isRunning) {
+      await detector.stop();
+    }
   }
 
   void _onLocalSpeedLimitsLoaded(
@@ -183,6 +322,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         clearLocalSpeedLimit: match == null,
       ),
     );
+    _syncAiDetectorGate();
   }
 
   Future<void> _onSubmitUserSpeedLimit(
@@ -216,6 +356,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         localSpeedLimitSource: record.source,
       ),
     );
+    _syncAiDetectorGate();
 
     final service = _speedLimitContributionService;
     if (service == null) return;
@@ -421,6 +562,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _requestNotificationPermissionInBackground();
     unawaited(_prefetchTrafficHazardsForRoute(snapshot.initialRoute, generation));
     unawaited(_prefetchLocalSpeedLimits(generation));
+    unawaited(_loadAiCameraPreferenceAndSync(generation));
   }
 
   Future<void> _onDiscardActiveSession(
@@ -515,6 +657,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _requestNotificationPermissionInBackground();
     unawaited(_prefetchTrafficHazardsForRoute(event.initialRoute, generation));
     unawaited(_prefetchLocalSpeedLimits(generation));
+    unawaited(_loadAiCameraPreferenceAndSync(generation));
   }
 
   void _requestNotificationPermissionInBackground() {
@@ -802,6 +945,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     );
 
     // Chỉ tính route mới sau khi nhiều fix liên tiếp xác nhận lệch tuyến.
+    _syncAiDetectorGate();
     _checkAutoReroute(
       tick,
       trackingLat,
@@ -952,6 +1096,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     DLog.info('🛑 [NavigationBloc] Stopping navigation [Gen #$generation]');
 
     await _cancelGpsSubscription();
+    await _stopAiDetector();
     // Tắt Keep Screen On — trả lại quyền kiểm soát màn hình cho OS
     unawaited(_devicePolicy.disableKeepScreenOn());
 
@@ -1013,6 +1158,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     unawaited(_persistenceCoordinator.clearActiveSessionSafely());
 
     await _cancelGpsSubscription();
+    await _stopAiDetector();
     // Tắt Keep Screen On khi clear navigation
     unawaited(_devicePolicy.disableKeepScreenOn());
 
@@ -1280,6 +1426,7 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     _cachedLocalSpeedLimits = const [];
     _metricsTracker.reset();
     await _cancelGpsSubscription();
+    await _stopAiDetector();
     // Safety: tắt wakelock khi bloc bị dispose
     unawaited(_devicePolicy.disableKeepScreenOn());
     return super.close();
