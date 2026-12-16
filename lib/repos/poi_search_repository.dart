@@ -123,24 +123,44 @@ mixin _PoiTextSearch on _PoiRepositoryCore {
 
     final cleanQuery = query.trim();
     if (!_cacheEnabled) {
-      return _searchUncached(cleanQuery, limit: limit);
+      final base = await _searchUncached(cleanQuery, limit: limit);
+      return _mergeLocalContributions(
+        basePois: base,
+        query: cleanQuery,
+        limit: limit,
+      );
     }
 
     final key = _querySupport.searchCacheKey(cleanQuery, limit: limit);
     final cached = _searchCache.getPois(key, limit: limit);
     if (cached != null) {
-      return cached;
+      return _mergeLocalContributions(
+        basePois: cached,
+        query: cleanQuery,
+        limit: limit,
+      );
     }
 
     final pending = _PoiRepositoryCore._inFlightSearches[key];
-    if (pending != null) return List<PoiModel>.of(await pending);
+    if (pending != null) {
+      final base = List<PoiModel>.of(await pending);
+      return _mergeLocalContributions(
+        basePois: base,
+        query: cleanQuery,
+        limit: limit,
+      );
+    }
 
     final future = _searchUncached(cleanQuery, limit: limit);
     _PoiRepositoryCore._inFlightSearches[key] = future;
     try {
       final results = await future;
       _searchCache.putPois(key, results);
-      return results;
+      return _mergeLocalContributions(
+        basePois: results,
+        query: cleanQuery,
+        limit: limit,
+      );
     } finally {
       if (identical(_PoiRepositoryCore._inFlightSearches[key], future)) {
         _PoiRepositoryCore._inFlightSearches.remove(key);

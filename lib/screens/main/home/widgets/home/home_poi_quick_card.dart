@@ -42,23 +42,33 @@ class HomePoiQuickCard extends StatelessWidget {
   }
 
   Widget _buildWithLocation(BuildContext context, LatLng? location) {
-    return BlocBuilder<FavoritesCubit, FavoritesState>(
-      builder: (context, favorites) {
-        final cubit = context.read<FavoritesCubit>();
-        final isFavorite = favorites.isFavorite(cubit.getPoiKey(poi));
-        return PoiQuickCard(
-          poi: poi,
-          userLocation: location,
-          isFavorite: isFavorite,
-          onFavoriteTap: () => cubit.toggleFavorite(poi),
-          onCopyCoordinates: () => _copyCoordinates(context),
-          onEditPoi: () => _openPoiContributionSheet(context),
-          onClose: onClose,
-          onDirections: onDirections,
-          onCustomRoute: onCustomRoute,
-          onAddDestination: onAddDestination,
-        );
-      },
+    final poiKey = PoiCategoryHelper.getPoiKey(poi);
+    return BlocProvider<PoiContributionCubit>(
+      key: ValueKey('poi_contrib_provider_$poiKey'),
+      create: (_) => PoiContributionCubit()..loadExistingForTarget(poiKey),
+      child: BlocBuilder<PoiContributionCubit, PoiContributionState>(
+        builder: (context, contribState) {
+          return BlocBuilder<FavoritesCubit, FavoritesState>(
+            builder: (context, favorites) {
+              final cubit = context.read<FavoritesCubit>();
+              final isFavorite = favorites.isFavorite(cubit.getPoiKey(poi));
+              return PoiQuickCard(
+                poi: poi,
+                userLocation: location,
+                isFavorite: isFavorite,
+                localContribution: contribState.existingContribution,
+                onFavoriteTap: () => cubit.toggleFavorite(poi),
+                onCopyCoordinates: () => _copyCoordinates(context),
+                onEditPoi: () => _openPoiContributionSheet(context),
+                onClose: onClose,
+                onDirections: onDirections,
+                onCustomRoute: onCustomRoute,
+                onAddDestination: onAddDestination,
+              );
+            },
+          );
+        },
+      ),
     );
   }
 

@@ -17,6 +17,7 @@ class PoiQuickCard extends StatelessWidget {
   final VoidCallback? onFavoriteTap;
   final VoidCallback? onCopyCoordinates;
   final VoidCallback? onEditPoi;
+  final PoiContributionModel? localContribution;
 
   const PoiQuickCard({
     super.key,
@@ -30,6 +31,7 @@ class PoiQuickCard extends StatelessWidget {
     this.onFavoriteTap,
     this.onCopyCoordinates,
     this.onEditPoi,
+    this.localContribution,
   });
 
   @override
@@ -133,7 +135,9 @@ class PoiQuickCard extends StatelessWidget {
                     ),
                     if (categoryLabel.isNotEmpty ||
                         (poi.subCategory != null &&
-                            poi.subCategory!.isNotEmpty)) ...[
+                            poi.subCategory!.isNotEmpty) ||
+                        poi.adminSource == 'user_local' ||
+                        localContribution != null) ...[
                       const SizedBox(height: 4),
                       Wrap(
                         spacing: 6,
@@ -153,6 +157,25 @@ class PoiQuickCard extends StatelessWidget {
                                     .copyWith(
                                   fontSize: 11,
                                 ),
+                              ),
+                            ),
+                          if (poi.adminSource == 'user_local' ||
+                              localContribution != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer
+                                    .withAlpha(180),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'Đã cập nhật cục bộ',
+                                style: colorScheme
+                                    .onSecondaryContainer.textTheme.mediumStyle
+                                    .copyWith(fontSize: 10),
                               ),
                             ),
                           if (poi.subCategory != null &&
@@ -312,6 +335,75 @@ class PoiQuickCard extends StatelessWidget {
               ),
             ),
           ),
+          if (localContribution?.phone != null ||
+              localContribution?.openingHours != null) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (localContribution?.phone != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.phone_outlined,
+                        size: 14,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        localContribution!.phone!,
+                        style: colorScheme
+                            .onSurfaceVariant.textTheme.regularStyle
+                            .copyWith(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                if (localContribution?.openingHours != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.schedule_rounded,
+                        size: 14,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        localContribution!.openingHours!,
+                        style: colorScheme
+                            .onSurfaceVariant.textTheme.regularStyle
+                            .copyWith(fontSize: 12),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+          if (localContribution?.note != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.notes_rounded,
+                  size: 14,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    localContribution!.note!,
+                    style: colorScheme.onSurfaceVariant.textTheme.regularStyle
+                        .copyWith(fontSize: 12),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (onDirections != null ||
               onCustomRoute != null ||
               onAddDestination != null) ...[

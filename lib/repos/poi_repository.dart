@@ -20,6 +20,7 @@ abstract class _PoiRepositoryCore implements IPoiRepository {
   final IPoiDatabaseService _dbService;
   final Database? _directDb;
   final SearchCacheService _searchCache;
+  final IPoiContributionService? _poiContributionService;
   final bool _cacheEnabled;
   final PoiSearchQuerySupport _querySupport = PoiSearchQuerySupport();
   int? _cachedSchemaVersion;
@@ -32,12 +33,51 @@ abstract class _PoiRepositoryCore implements IPoiRepository {
     IPoiDatabaseService? dbService,
     Database? directDb,
     SearchCacheService? searchCache,
+    IPoiContributionService? poiContributionService,
   }) : _dbService = dbService ?? PoiDatabaseServiceImpl.instance,
        _directDb = directDb,
        _searchCache = searchCache ?? SearchCacheService.instance,
+       _poiContributionService =
+           poiContributionService ??
+           (directDb == null ? PoiContributionServiceImpl.instance : null),
        // Direct/custom databases are primarily used by tests or isolated
        // consumers. Do not let their data leak into the shared app cache.
        _cacheEnabled = directDb == null && dbService == null;
+
+  Future<List<PoiContributionModel>> _loadLocalContributionsSafely() async {
+    final service = _poiContributionService;
+    if (service == null) return const [];
+    try {
+      return await service.getAllContributions();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<PoiModel>> _mergeLocalContributions({
+    required List<PoiModel> basePois,
+    String? query,
+    String? category,
+    PoiBounds? bounds,
+    required int limit,
+  }) async {
+    final contributions = await _loadLocalContributionsSafely();
+    if (contributions.isEmpty) return basePois;
+    return PoiContributionOverlayHelper.applyOverlayAndMerge(
+      basePois: basePois,
+      contributions: contributions,
+      query: query,
+      category: category,
+      bounds: bounds,
+      limit: limit,
+    );
+  }
+
+  Future<PoiModel> _overlaySinglePoi(PoiModel poi) async {
+    final contributions = await _loadLocalContributionsSafely();
+    if (contributions.isEmpty) return poi;
+    return PoiContributionOverlayHelper.applySingleOverlay(poi, contributions);
+  }
 
   Future<Database> _getDb() async {
     final direct = _directDb;
@@ -60,5 +100,10 @@ class PoiRepositoryImpl extends _PoiRepositoryCore
         _PoiSuggestionSearch,
         _PoiAddressLookup
     implements IPoiRepository {
-  PoiRepositoryImpl({super.dbService, super.directDb, super.searchCache});
+  PoiRepositoryImpl({
+    super.dbService,
+    super.directDb,
+    super.searchCache,
+    super.poiContributionService,
+  });
 }

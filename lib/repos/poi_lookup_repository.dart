@@ -12,7 +12,7 @@ mixin _PoiAddressLookup on _PoiRepositoryCore {
     );
 
     if (results.isEmpty) return null;
-    return PoiModel.fromMap(results.first);
+    return _overlaySinglePoi(PoiModel.fromMap(results.first));
   }
 
   Future<List<PoiModel>> getPoisByIds(List<int> ids) async {
