@@ -304,36 +304,86 @@ class PoiQuickCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: onCopyCoordinates,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.my_location_rounded,
-                    size: 14,
-                    color: colorScheme.outline,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    latLonStr,
-                    style: colorScheme.outline.textTheme.textStyle.copyWith(
-                      fontSize: 12,
-                      fontWeight: AppFontWeight.regular.weight,
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: onCopyCoordinates,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.my_location_rounded,
+                          size: 14,
+                          color: colorScheme.outline,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            latLonStr,
+                            style: colorScheme.outline.textTheme.textStyle
+                                .copyWith(
+                              fontSize: 12,
+                              fontWeight: AppFontWeight.regular.weight,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 12,
+                          color: colorScheme.outline,
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.copy_rounded,
-                    size: 12,
-                    color: colorScheme.outline,
-                  ),
-                ],
+                ),
               ),
-            ),
+              if (onEditPoi != null) ...[
+                const SizedBox(width: 8),
+                InkWell(
+                  key: const ValueKey('poi_quick_card_edit_pill'),
+                  onTap: onEditPoi,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withAlpha(20),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          (poi.id == null &&
+                                  (poi.osmId == null || poi.osmId!.isEmpty))
+                              ? Icons.add_location_alt_outlined
+                              : Icons.edit_outlined,
+                          size: 13,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          (poi.id == null &&
+                                  (poi.osmId == null || poi.osmId!.isEmpty))
+                              ? 'Thêm địa điểm'
+                              : 'Sửa thông tin',
+                          style: colorScheme.primary.textTheme.semiBoldStyle
+                              .copyWith(fontSize: 11.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           if (localContribution?.phone != null ||
               localContribution?.openingHours != null) ...[

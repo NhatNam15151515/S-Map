@@ -7,6 +7,7 @@ import 'package:s_map/commons/cubits/cubits.dart';
 import 'package:s_map/commons/styles/styles.dart';
 import 'package:s_map/commons/widgets/widgets.dart';
 import 'package:s_map/generated/locale_keys.g.dart';
+import 'package:s_map/models/models.dart';
 
 class HomeMapControls extends StatelessWidget {
   final MapDisplayCubit displayCubit;
@@ -57,11 +58,60 @@ class HomeMapControls extends StatelessWidget {
             locateHeroTag: 'home_screen_locate_fab',
             customMiddleControl: isDrawingMode
                 ? _buildDrawingControls(context)
-                : null,
+                : _buildExploreMiddleControls(context, state),
           );
           return controls;
         },
       ),
+    );
+  }
+
+  Widget _buildExploreMiddleControls(
+    BuildContext context,
+    MapDisplayState state,
+  ) {
+    final colorScheme = context.colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MapCircleIconButton(
+          key: const ValueKey('home_add_missing_place_button'),
+          tooltip: 'Thêm địa điểm bị thiếu',
+          onTap: () {
+            HapticFeedback.selectionClick();
+            final target = state.center ?? state.currentPosition;
+            PoiContributionSheet.show(
+              context,
+              actionType: PoiContributionAction.create,
+              lat: target?.latitude ?? 10.7769,
+              lon: target?.longitude ?? 106.7009,
+            ).then((saved) {
+              if (saved == null || !context.mounted) return;
+              displayCubit.selectPoi(saved.toPoiModel());
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    duration: const Duration(seconds: 2),
+                    behavior: SnackBarBehavior.floating,
+                    content: Text(
+                      'Đã thêm địa điểm "${saved.name}" (lưu cục bộ)',
+                    ),
+                  ),
+                );
+            });
+          },
+          child: Icon(
+            Icons.add_location_alt_outlined,
+            size: 21,
+            color: colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        MapStyleToggleButton(
+          onPressed: onSwitchLayers ?? displayCubit.toggleNightMode,
+        ),
+      ],
     );
   }
 
