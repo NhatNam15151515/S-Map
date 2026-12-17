@@ -69,14 +69,15 @@ class NavigationSpeedometer extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Speed Limit Badge — biển báo tốc độ tối đa (chỉ hiện khi có data)
-                  if (speedLimit != null) ...[
+                  // Speed Limit Badge — hiện biển tốc độ hoặc biển "+" để bấm đặt tốc độ nhanh
+                  if (speedLimit != null)
                     _SpeedLimitBadge(
                       speedLimit: speedLimit,
                       isUserCustom: isUserCustom,
-                    ),
-                    const SizedBox(height: 6),
-                  ],
+                    )
+                  else
+                    const _AddSpeedLimitBadge(),
+                  const SizedBox(height: 6),
 
                   // Speedometer Circle — tốc độ hiện tại
                   Container(
@@ -267,6 +268,43 @@ class _QuickPickSpeedButton extends StatelessWidget {
               height: 1.0,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Biển tròn viền đỏ nhạt có dấu `+` khi đoạn đường chưa có dữ liệu tốc độ,
+/// giúp người dùng nhìn thấy ngay để chạm 1 phát đặt giới hạn tốc độ cục bộ.
+class _AddSpeedLimitBadge extends StatelessWidget {
+  const _AddSpeedLimitBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('navigation_speed_limit_add_badge'),
+      width: NavigationSpeedometer.speedLimitBadgeSize,
+      height: NavigationSpeedometer.speedLimitBadgeSize,
+      decoration: BoxDecoration(
+        color: AppColors.white.withAlpha(235),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: AppColors.heroicRed.withAlpha(170),
+          width: 2.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.black.withAlpha(31),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.add_rounded,
+          size: 20,
+          color: AppColors.heroicRed,
         ),
       ),
     );
